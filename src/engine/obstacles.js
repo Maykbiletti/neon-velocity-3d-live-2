@@ -11,6 +11,7 @@ export class Obstacles {
     this.items = [];
     this.t = 0;
     this.spawnTimer = 1.4;
+    this.zone = 1;
   }
 
   createDrone(lane, zone) {
@@ -91,6 +92,7 @@ export class Obstacles {
 
   update(delta, car, zone, difficulty, speed) {
     this.t += delta;
+    this.zone = zone;
     const move = Math.max(speed, 4) * delta;
 
     for (let i = this.items.length - 1; i >= 0; i--) {
@@ -187,7 +189,7 @@ export class Obstacles {
   }
 
   currentZone() {
-    return 1;
+    return this.zone || 1;
   }
 
   checkCollisions(car) {
