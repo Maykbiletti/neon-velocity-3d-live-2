@@ -2,8 +2,11 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>NEON VELOCITY 3D</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <script type="importmap">
   {
@@ -17,7 +20,13 @@
 <body>
   <canvas id="game-canvas" aria-label="NEON VELOCITY 3D – Spielcanvas"></canvas>
 
-  <div id="hud" class="hidden" aria-hidden="false">
+  <canvas id="speedlines" aria-hidden="true"></canvas>
+  <div id="vignette" aria-hidden="true"></div>
+  <div id="flash" aria-hidden="true"></div>
+  <div id="fx-text" aria-hidden="true"></div>
+  <div id="zone-banner" aria-hidden="true"></div>
+
+  <div id="hud" class="hidden">
     <div class="hud-top">
       <div class="hud-block">
         <span class="hud-label">TEMPO</span>
@@ -40,6 +49,10 @@
         <span id="hud-fps" class="hud-value">60</span>
       </div>
     </div>
+    <div class="hud-badges">
+      <span id="hud-shield" class="hud-badge">SCHILD</span>
+      <span id="hud-magnet" class="hud-badge">MAGNET <span id="hud-magnet-time">0</span>s</span>
+    </div>
     <div class="hud-boost">
       <span class="hud-label">NITRO</span>
       <div class="boost-bar" role="progressbar" aria-label="Nitro-Energie" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
@@ -52,13 +65,17 @@
   <div id="menu" class="overlay">
     <div class="panel">
       <h1>NEON <span>VELOCITY</span> 3D</h1>
-      <p class="tagline">Rase durch die Neon-Stadt der Nacht. Weiche Drohnen aus, sammle Energie, drifte durch die Zonen.</p>
+      <p class="tagline">Rase durch die Neon-Stadt der Nacht. Weiche Drohnen knapp aus, sammle Energie, drifte durch die Zonen – Near Misses füllen deine Kombo.</p>
       <div class="difficulty" role="group" aria-label="Schwierigkeitsgrad">
         <button class="btn diff-btn active" type="button" data-diff="1">Zone 1 · Leicht</button>
         <button class="btn diff-btn" type="button" data-diff="2">Zone 2 · Mittel</button>
         <button class="btn diff-btn" type="button" data-diff="3">Zone 3 · Extrem</button>
       </div>
       <button id="btn-start" class="btn btn-primary" type="button">STARTEN</button>
+      <div class="scoreboard">
+        <h3>BESTENLISTE</h3>
+        <ol id="menu-scores" class="score-list"></ol>
+      </div>
       <p class="controls"><kbd>WASD</kbd> / <kbd>Pfeiltasten</kbd> · <kbd>Leertaste</kbd> Nitro · <kbd>S</kbd> Bremse · <kbd>P</kbd> Pause</p>
       <p class="highscore">Highscore: <span id="menu-highscore">0</span></p>
     </div>
@@ -76,13 +93,15 @@
   <div id="gameover" class="overlay hidden">
     <div class="panel">
       <h2>GAME OVER</h2>
-      <p class="tagline">Drohne erwischt – die Stadt gewinnt heute Nacht.</p>
+      <p class="tagline">Die Stadt gewinnt heute Nacht – aber nur knapp.</p>
+      <div id="go-rank" class="go-rank"></div>
       <div class="stats">
         <div>Distanz <span id="go-distance">0</span> m</div>
         <div>Highscore <span id="go-highscore">0</span></div>
         <div>Max. Tempo <span id="go-maxspeed">0</span> km/h</div>
         <div>Pickups <span id="go-pickups">0</span></div>
       </div>
+      <ol id="go-scores" class="score-list"></ol>
       <button id="btn-restart" class="btn btn-primary" type="button">NOCHMAL</button>
       <button id="btn-menu" class="btn" type="button">HAUPTMENÜ</button>
     </div>

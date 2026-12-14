@@ -7,19 +7,114 @@ import { AudioEngine } from './engine/audio.js';
 import { HUD } from './ui/hud.js';
 
 const HIGHSCORE_KEY = 'neon-velocity-3d-highscore';
+const SCORES_KEY = 'neon-velocity-3d-scores';
 
 const $ = (id) => document.getElementById(id);
 const hud = new HUD();
 
+// ---------- Lokale Speicherung ----------
+function loadHighscore() {
+  try {
+    return parseInt(localStorage.getItem(HIGHSCORE_KEY) || '0', 10) || 0;
+  } catch (err) {
+    return 0;
+  }
+}
+
+function saveHighscore(v) {
+  try {
+    localStorage.setItem(HIGHSCORE_KEY, String(Math.floor(v)));
+  } catch (err) {
+    /* Storage nicht verfügbar – ignorieren */
+  }
+}
+
+function loadScores() {
+  try {
+    const raw = localStorage.getItem(SCORES_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(arr)) return [];
+    return arr.filter((s) => typeof s === 'number' && isFinite(s) && s > 0).slice(0, 5);
+  } catch (err) {
+    return [];
+  }
+}
+
+function addScore(v) {
+  const value = Math.floor(v);
+  if (value <= 0) return { rank: -1, scores: loadScores() };
+  const scores = loadScores();
+  scores.push(value);
+  scores.sort((a, b) => b - a);
+  const top = scores.slice(0, 5);
+  try {
+    localStorage.setItem(SCORES_KEY, JSON.stringify(top));
+  } catch (err) {
+    /* ignorieren */
+  }
+  return { rank: top.indexOf(value), scores: top };
+}
+
+// ---------- Speedlines (Canvas-Overlay) ----------
+class SpeedLines {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.w = 0;
+    this.h = 0;
+    this.lines = [];
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    for (let i = 0; i < 56; i++) this.lines.push(this.newLine());
+  }
+
+  resize() {
+    this.w = this.canvas.width = window.innerWidth;
+    this.h = this.canvas.height = window.innerHeight;
+  }
+
+  newLine() {
+    return {
+      x: Math.random() * (this.w || 800),
+      y: Math.random() * (this.h || 600),
+      len: 30 + Math.random() * 80,
+      speed: 500 + Math.random() * 900,
+      alpha: 0.2 + Math.random() * 0.35
+    };
+  }
+
+  update(dt, intensity) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    ctx.clearRect(0, 0, this.w, this.h);
+    if (intensity <= 0.03) {
+      this.canvas.style.opacity = '0';
+      return;
+    }
+    this.canvas.style.opacity = String(Math.min(1, intensity));
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    for (const l of this.lines) {
+      l.y += l.speed * intensity * dt;
+      if (l.y - l.len > this.h) {
+        l.y = -l.len;
+        l.x = Math.random() * this.w;
+      }
+      ctx.strokeStyle = 'rgba(170, 235, 255,' + (l.alpha * intensity * 0.8).toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.moveTo(l.x, l.y);
+      ctx.lineTo(l.x, l.y + l.len);
+      ctx.stroke();
+    }
+  }
+}
+
+// ---------- Boot (kein Top-Level-Return in Modulen) ----------
 function boot() {
-  let scene3d = null;
+  let scene3d;
   try {
     scene3d = new GameScene($('game-canvas'));
   } catch (err) {
-    scene3d = null;
-  }
-
-  if (!scene3d) {
     const panel = document.querySelector('#menu .panel');
     if (panel) {
       panel.innerHTML = '<h2>WebGL nicht verfügbar</h2><p class="tagline">NEON VELOCITY 3D benötigt einen Browser mit WebGL-Unterstützung.</p>';
@@ -33,6 +128,7 @@ function boot() {
   const car = new Car(scene3d.scene);
   const obstacles = new Obstacles(scene3d.scene);
   const audio = new AudioEngine();
+  const speedLines = new SpeedLines($('speedlines'));
 
   const input = { left: false, right: false, boost: false, forward: false, brake: false };
 
@@ -45,24 +141,12 @@ function boot() {
   let score = 0;
   let highscore = loadHighscore();
   let wasBoosting = false;
-
-  function loadHighscore() {
-    try {
-      return parseInt(localStorage.getItem(HIGHSCORE_KEY) || '0', 10) || 0;
-    } catch (err) {
-      return 0;
-    }
-  }
-
-  function saveHighscore() {
-    try {
-      localStorage.setItem(HIGHSCORE_KEY, String(Math.floor(highscore)));
-    } catch (err) {
-      /* Storage nicht verfügbar – ignorieren */
-    }
-  }
+  let currentZone = 1;
+  let shield = false;
+  let magnetTimer = 0;
 
   hud.setHighscore(highscore);
+  hud.renderScores(loadScores(), 'menu');
 
   // ---------- Menü-Buttons ----------
   $('btn-start').addEventListener('click', () => startGame());
@@ -148,6 +232,12 @@ function boot() {
     maxSpeedKmh = 0;
     score = 0;
     wasBoosting = false;
+    currentZone = 1;
+    shield = false;
+    magnetTimer = 0;
+    car.setShield(false);
+    hud.badge('shield', false);
+    hud.badge('magnet', false);
   }
 
   function pause() {
@@ -166,6 +256,7 @@ function boot() {
   function goMenu() {
     state = 'menu';
     audio.motorOff();
+    hud.renderScores(loadScores(), 'menu');
     hud.show(state);
   }
 
@@ -174,12 +265,15 @@ function boot() {
     audio.collision();
     audio.motorOff();
     scene3d.addShake(1.4);
-    if (score > highscore) {
+    hud.flash('red');
+    const isRecord = score > highscore;
+    if (isRecord) {
       highscore = score;
-      saveHighscore();
+      saveHighscore(highscore);
       hud.setHighscore(highscore);
     }
-    hud.showGameOver({ distance, highscore, maxSpeedKmh, pickups });
+    const { rank, scores } = addScore(score);
+    hud.showGameOver({ distance, highscore, maxSpeedKmh, pickups, scores, rank, record: isRecord });
     hud.show(state);
   }
 
@@ -192,25 +286,67 @@ function boot() {
 
   function update(delta) {
     const zone = track.getZone(distance);
-    scene3d.setZone(zone);
+    if (zone !== currentZone) {
+      currentZone = zone;
+      scene3d.setZone(zone);
+      hud.showZone(zone);
+      audio.zone();
+    }
 
     car.update(delta, input, zone, difficulty);
     const boosting = car.boosting;
 
-    obstacles.update(delta, car, zone, difficulty, car.speed);
-    const { hit, collected } = obstacles.checkCollisions(car);
+    const { nearMisses } = obstacles.update(delta, car, zone, difficulty, car.speed, magnetTimer > 0);
+
+    if (nearMisses > 0) {
+      combo += nearMisses;
+      hud.fx('NEAR MISS +' + nearMisses, 'combo');
+      audio.nearMiss();
+      scene3d.addShake(0.22);
+    }
+
+    const { hit, shieldBreak, collected, gotShield, gotMagnet } = obstacles.checkCollisions(car, { shield });
 
     if (hit) {
       gameOver();
       return;
     }
 
+    if (shieldBreak) {
+      shield = false;
+      car.setShield(false);
+      hud.badge('shield', false);
+      hud.fx('SCHILD VERBRAUCHT', 'bad');
+      audio.shieldBreak();
+      scene3d.addShake(0.8);
+    }
+
+    if (gotShield) {
+      shield = true;
+      car.setShield(true);
+      hud.badge('shield', true);
+      hud.fx('SCHILD AKTIV', 'good');
+      audio.powerup();
+    }
+
+    if (gotMagnet) {
+      magnetTimer = 6;
+      hud.fx('MAGNET AKTIV', 'good');
+      audio.powerup();
+    }
+
     if (collected > 0) {
       combo += collected;
       pickups += collected;
       car.boost = Math.min(100, car.boost + collected * 22);
+      hud.fx('+' + (collected * 22) + ' NITRO', 'good');
       audio.pickup();
       scene3d.addShake(0.25);
+    }
+
+    if (magnetTimer > 0) {
+      magnetTimer = Math.max(0, magnetTimer - delta);
+      if (magnetTimer === 0) hud.badge('magnet', false);
     }
 
     track.update(delta, car.speed, zone);
@@ -230,11 +366,15 @@ function boot() {
 
     if (car.wall) {
       combo = Math.floor(combo / 2);
+      hud.flash('red');
       audio.collision();
       scene3d.addShake(0.5);
     }
 
-    hud.update({ speedKmh: kmh, distance, boost: car.boost, combo, multiplier, zone });
+    const intensity = Math.min(1, (car.speed / car.maxSpeed) * 0.65 + (boosting ? 0.45 : 0));
+    speedLines.update(delta, intensity);
+
+    hud.update({ speedKmh: kmh, distance, boost: car.boost, combo, multiplier, zone, magnetTime: magnetTimer });
   }
 
   function animate() {

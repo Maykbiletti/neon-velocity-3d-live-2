@@ -1,17 +1,43 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
 const WORLD_LENGTH = 2200;
 
 const ZONE_THEMES = [
   null,
-  { fog: 0x06030f, bg: 0x06030f, accent: 0x00f0ff, intensity: 16 },
-  { fog: 0x0c0216, bg: 0x0c0216, accent: 0xff2ec4, intensity: 20 },
-  { fog: 0x160309, bg: 0x160309, accent: 0xffb300, intensity: 24 }
+  { fog: 0x06030f, bg: 0x06030f, accent: 0x00f0ff, accent2: 0x8a2bff, intensity: 18 },
+  { fog: 0x0c0216, bg: 0x0c0216, accent: 0xff2ec4, accent2: 0xffb300, intensity: 22 },
+  { fog: 0x180308, bg: 0x180308, accent: 0xffb300, accent2: 0xff2ec4, intensity: 26 }
 ];
 
-const BUILDING_COLORS = [0x0f0c22, 0x171233, 0x0d1226];
-const SIGN_COLORS = [0x00f0ff, 0xff2ec4, 0xffb300, 0x39ff14, 0x8a2bff, 0xff3b2f];
+const BUILDING_COLORS = [0x141129, 0x1b1540, 0x101530];
+const WINDOW_COLORS = [0x9fe8ff, 0xffc9ee, 0xffe9a8, 0xc9b8ff, 0xa4ffb8];
+
+function makeWindowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#04020a';
+  g.fillRect(0, 0, 64, 128);
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 12; j++) {
+      if (Math.random() < 0.6) {
+        g.globalAlpha = 0.35 + Math.random() * 0.65;
+        g.fillStyle = WINDOW_COLORS[(Math.random() * WINDOW_COLORS.length) | 0];
+        g.fillRect(3 + i * 15, 3 + j * 10, 10, 6);
+      }
+    }
+  }
+  g.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
 
 export class GameScene {
   constructor(canvas) {
@@ -25,11 +51,11 @@ export class GameScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMappingExposure = 1.2;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(ZONE_THEMES[1].bg);
-    this.scene.fog = new THREE.FogExp2(ZONE_THEMES[1].fog, 0.0022);
+    this.scene.fog = new THREE.FogExp2(ZONE_THEMES[1].fog, 0.0021);
 
     this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 900);
     this.camera.position.set(0, 5.2, 10);
@@ -38,13 +64,21 @@ export class GameScene {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
+    // Nachbearbeitung: Bloom für echten Neon-Glow
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.85, 0.55, 0.12
+    );
+    this.composer.addPass(this.bloom);
+
     this.zone = 1;
 
-    // Beleuchtung
-    this.ambient = new THREE.AmbientLight(0x2a2350, 0.7);
+    this.ambient = new THREE.AmbientLight(0x2a2350, 0.8);
     this.scene.add(this.ambient);
 
-    this.sun = new THREE.DirectionalLight(0x8a5cff, 1.1);
+    this.sun = new THREE.DirectionalLight(0x8a5cff, 1.2);
     this.sun.position.set(30, 60, -80);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
@@ -58,7 +92,7 @@ export class GameScene {
     // Mit der Welt scrollende Neon-Leuchten
     this.accentLights = [];
     for (let i = 0; i < 2; i++) {
-      const light = new THREE.PointLight(0x00f0ff, 16, 130, 2);
+      const light = new THREE.PointLight(0x00f0ff, ZONE_THEMES[1].intensity, 140, 2);
       light.position.set(0, 8, i === 0 ? 18 : -170);
       this.scene.add(light);
       this.accentLights.push(light);
@@ -66,6 +100,7 @@ export class GameScene {
 
     this.skyline = new Skyline(this.scene);
     this.particles = new ExhaustParticles(this.scene);
+    this.stars = this.createStars();
 
     this.shakeAmp = 0;
     this.shakeDecay = 2.4;
@@ -76,12 +111,38 @@ export class GameScene {
     window.addEventListener('resize', () => this.resize());
   }
 
+  createStars() {
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(400 * 3);
+    for (let i = 0; i < 400; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 520;
+      pos[i * 3 + 1] = 40 + Math.random() * 170;
+      pos[i * 3 + 2] = -Math.random() * WORLD_LENGTH;
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const stars = new THREE.Points(
+      geo,
+      new THREE.PointsMaterial({
+        color: 0x9fd8ff,
+        size: 0.5,
+        transparent: true,
+        opacity: 0.7,
+        sizeAttenuation: true
+      })
+    );
+    stars.frustumCulled = false;
+    this.scene.add(stars);
+    return stars;
+  }
+
   resize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.composer.setSize(w, h);
+    this.bloom.setSize(w, h);
   }
 
   setZone(zone) {
@@ -90,9 +151,9 @@ export class GameScene {
     const t = ZONE_THEMES[zone];
     this.scene.background.setHex(t.bg);
     this.scene.fog.color.setHex(t.fog);
-    for (const light of this.accentLights) {
-      light.color.setHex(t.accent);
-      light.intensity = t.intensity;
+    for (let i = 0; i < this.accentLights.length; i++) {
+      this.accentLights[i].color.setHex(i === 0 ? t.accent : t.accent2);
+      this.accentLights[i].intensity = t.intensity;
     }
   }
 
@@ -101,10 +162,10 @@ export class GameScene {
   }
 
   idleRotate() {
-    const angle = performance.now() * 0.00012;
-    this.camera.position.x = Math.sin(angle) * 5.5;
-    this.camera.position.y = 4.8;
-    this.camera.position.z = 10 + Math.cos(angle) * 1.8;
+    const t = performance.now() * 0.00012;
+    this.camera.position.x = Math.sin(t) * 5.5;
+    this.camera.position.y = 4.8 + Math.sin(t * 1.7) * 0.4;
+    this.camera.position.z = 10 + Math.cos(t) * 1.8;
     this.camera.lookAt(0, 1, -12);
   }
 
@@ -142,12 +203,15 @@ export class GameScene {
       if (light.position.z > 40) light.position.z -= WORLD_LENGTH;
     }
 
-    this.skyline.update(move);
+    this.stars.position.z += move * 0.25;
+    if (this.stars.position.z > 40) this.stars.position.z -= WORLD_LENGTH;
+
+    this.skyline.update(delta, move);
     this.particles.update(delta, car, boosting, car.drifting);
   }
 
   render() {
-    this.renderer.render(this.scene, this.camera);
+    this.composer.render();
   }
 }
 
@@ -158,6 +222,7 @@ class Skyline {
     this.gap = 40;
     this.count = Math.floor(this.total / this.gap);
     this.buildings = [];
+    this.windowTex = makeWindowTexture();
 
     for (let i = 0; i < this.count; i++) {
       const side = Math.random() < 0.5 ? -1 : 1;
@@ -169,65 +234,87 @@ class Skyline {
   createBuilding(side, z, seed) {
     const group = new THREE.Group();
 
-    const h = 18 + ((seed * 37) % 60);
+    const h = 20 + ((seed * 37) % 62);
     const w = 12 + ((seed * 13) % 14);
     const d = 12 + ((seed * 7) % 14);
+
+    const tex = this.windowTex.clone();
+    tex.needsUpdate = true;
+    tex.repeat.set(Math.max(1, Math.round(w / 8)), Math.max(1, Math.round(h / 10)));
 
     const body = new THREE.Mesh(
       new THREE.BoxGeometry(w, h, d),
       new THREE.MeshStandardMaterial({
         color: BUILDING_COLORS[seed % BUILDING_COLORS.length],
-        metalness: 0.55,
-        roughness: 0.55
+        emissive: 0x9fb8ff,
+        emissiveMap: tex,
+        emissiveIntensity: 0.85,
+        metalness: 0.4,
+        roughness: 0.6
       })
     );
     body.position.y = h / 2;
+    body.castShadow = true;
+    body.receiveShadow = true;
     group.add(body);
 
-    // Leuchtendes Fenster-Gitter
-    const winColor = SIGN_COLORS[seed % SIGN_COLORS.length];
-    const win = new THREE.Mesh(
-      new THREE.BoxGeometry(w * 0.98, h * 0.98, d * 0.98),
-      new THREE.MeshBasicMaterial({
-        color: winColor,
-        wireframe: true,
-        transparent: true,
-        opacity: 0.3
-      })
-    );
-    win.position.y = h / 2;
-    group.add(win);
-
-    // Neon-Schild zur Straße
+    // Neon-Schild an der Straßenseite
+    const winColor = WINDOW_COLORS[seed % WINDOW_COLORS.length];
     const sign = new THREE.Mesh(
       new THREE.BoxGeometry(7, 2.2, 0.2),
       new THREE.MeshStandardMaterial({
-        color: winColor,
+        color: 0x0a0a14,
         emissive: winColor,
-        emissiveIntensity: 1.6
+        emissiveIntensity: 1.7
       })
     );
-    sign.position.set(0, h * 0.6, side > 0 ? d / 2 + 0.15 : -d / 2 - 0.15);
+    sign.position.set(side > 0 ? -d / 2 - 0.2 : d / 2 + 0.2, h * 0.62, 0);
     group.add(sign);
 
-    // Blinklicht auf dem Dach
-    const light = new THREE.Mesh(
-      new THREE.SphereGeometry(0.25, 8, 8),
+    // Holografisches Werbepaneel (zur Straße gedreht)
+    const holo = new THREE.Mesh(
+      new THREE.PlaneGeometry(4 + ((seed * 11) % 40) / 10, 1.5 + ((seed * 7) % 20) / 10),
+      new THREE.MeshBasicMaterial({
+        color: winColor,
+        transparent: true,
+        opacity: 0.45,
+        side: THREE.DoubleSide
+      })
+    );
+    holo.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    holo.position.set(side > 0 ? -d / 2 - 0.35 : d / 2 + 0.35, h * 0.82, (seed % 3) - 1);
+    group.add(holo);
+
+    // Antenne mit Blinklicht
+    const antenna = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6),
+      new THREE.MeshStandardMaterial({ color: 0x222233, metalness: 0.8, roughness: 0.4 })
+    );
+    antenna.position.y = h + 1.2;
+    group.add(antenna);
+
+    const beacon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.22, 8, 8),
       new THREE.MeshBasicMaterial({ color: 0xff3b2f })
     );
-    light.position.set(0, h + 0.4, 0);
-    group.add(light);
+    beacon.position.y = h + 2.5;
+    group.add(beacon);
 
     group.position.set(side * (28 + ((seed * 17) % 42)), 0, z);
     this.scene.add(group);
 
-    return { group, body, win, sign, light, baseW: w, baseH: h, baseD: d };
+    return {
+      group, body, sign, holo, antenna, beacon,
+      baseW: w, baseH: h, baseD: d,
+      phase: Math.random() * Math.PI * 2
+    };
   }
 
-  update(move) {
+  update(delta, move) {
     if (move <= 0) return;
     for (const b of this.buildings) {
       b.group.position.z += move;
+      b.beacon.material.color.setHex(Math.sin(performance.now() * 0.004 + b.phase) > 0 ? 0xff3b2f : 0x33000a);
       if (b.group.position.z > 40) {
         b.group.position.z -= this.total;
         this.reroll(b);
@@ -236,7 +323,7 @@ class Skyline {
   }
 
   reroll(b) {
-    const h = 18 + Math.floor(Math.random() * 60);
+    const h = 20 + Math.floor(Math.random() * 62);
     const w = 12 + Math.floor(Math.random() * 14);
     const d = 12 + Math.floor(Math.random() * 14);
     const sx = w / b.baseW;
@@ -244,28 +331,28 @@ class Skyline {
     const sz = d / b.baseD;
 
     b.body.scale.set(sx, sy, sz);
-    b.win.scale.set(sx, sy, sz);
     b.body.position.y = h / 2;
-    b.win.position.y = h / 2;
-    b.sign.position.y = h * 0.6;
+    b.sign.position.y = h * 0.62;
     b.sign.scale.x = Math.min(w * 0.5, 7) / 7;
-    b.light.position.y = h + 0.4;
+    b.holo.position.y = h * 0.82;
+    b.antenna.position.y = h + 1.2;
+    b.beacon.position.y = h + 2.5;
 
-    const color = SIGN_COLORS[Math.floor(Math.random() * SIGN_COLORS.length)];
-    b.sign.material.color.setHex(color);
+    const color = WINDOW_COLORS[Math.floor(Math.random() * WINDOW_COLORS.length)];
     b.sign.material.emissive.setHex(color);
-    b.win.material.color.setHex(color);
+    b.holo.material.color.setHex(color);
   }
 }
 
 class ExhaustParticles {
   constructor(scene) {
-    this.count = 160;
+    this.count = 200;
     this.geometry = new THREE.BufferGeometry();
     this.positions = new Float32Array(this.count * 3);
+    this.colors = new Float32Array(this.count * 3);
     this.velocities = [];
     this.lifes = new Float32Array(this.count);
-    this.maxLife = 0.65;
+    this.maxLife = 0.7;
     this.cursor = 0;
 
     for (let i = 0; i < this.count; i++) {
@@ -274,27 +361,37 @@ class ExhaustParticles {
       this.positions[i * 3 + 2] = 0;
       this.velocities.push({ x: 0, y: 0, z: 0 });
       this.lifes[i] = 0;
+      this.colors[i * 3] = 1;
+      this.colors[i * 3 + 1] = 0.4;
+      this.colors[i * 3 + 2] = 0.1;
     }
 
     this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
+    this.geometry.setAttribute('color', new THREE.BufferAttribute(this.colors, 3));
 
     this.material = new THREE.PointsMaterial({
-      color: 0xff4a1f,
-      size: 0.45,
+      size: 0.5,
+      vertexColors: true,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.9,
       blending: THREE.AdditiveBlending,
-      depthWrite: false
+      depthWrite: false,
+      sizeAttenuation: true
     });
 
     this.points = new THREE.Points(this.geometry, this.material);
     this.points.frustumCulled = false;
     scene.add(this.points);
+
+    this.colA = new THREE.Color(0xff5a2a);
+    this.colB = new THREE.Color(0x00f0ff);
+    this.colD = new THREE.Color(0x8f8f9f);
   }
 
   update(delta, car, boosting, drifting) {
     const rear = car.rearPosition();
-    const emitRate = (boosting ? 100 : drifting ? 70 : 35);
+    const ratio = Math.min(1, car.speed / (car.maxSpeed || 1));
+    const emitRate = (boosting ? 130 : drifting ? 90 : 30 + ratio * 30);
     const emissions = Math.max(1, Math.round(emitRate * delta));
 
     for (let e = 0; e < emissions; e++) {
@@ -304,10 +401,20 @@ class ExhaustParticles {
       this.positions[i * 3] = rear.x + (Math.random() - 0.5) * 0.6;
       this.positions[i * 3 + 1] = rear.y + (Math.random() - 0.5) * 0.15;
       this.positions[i * 3 + 2] = rear.z;
+
+      let col;
+      if (boosting) col = this.colB;
+      else if (drifting) col = this.colD;
+      else col = this.colA;
+      const jitter = 0.75 + Math.random() * 0.5;
+      this.colors[i * 3] = Math.min(1, col.r * jitter);
+      this.colors[i * 3 + 1] = Math.min(1, col.g * jitter);
+      this.colors[i * 3 + 2] = Math.min(1, col.b * jitter);
+
       this.velocities[i] = {
-        x: (Math.random() - 0.5) * 1.4,
-        y: 0.5 + Math.random() * 0.9,
-        z: car.speed + (boosting ? 20 : drifting ? 9 : 5) + Math.random() * 4
+        x: (Math.random() - 0.5) * 1.6,
+        y: 0.5 + Math.random() * 1.0,
+        z: car.speed + (boosting ? 24 : drifting ? 10 : 5) + Math.random() * 4
       };
     }
 
@@ -321,6 +428,6 @@ class ExhaustParticles {
     }
 
     this.geometry.attributes.position.needsUpdate = true;
-    this.material.size = boosting ? 0.7 : 0.45;
+    this.geometry.attributes.color.needsUpdate = true;
   }
 }

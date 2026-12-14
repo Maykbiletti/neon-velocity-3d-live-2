@@ -1,10 +1,26 @@
 import * as THREE from 'three';
 
-const ZONE_EDGE = {
-  1: 0x00f0ff,
-  2: 0xff2ec4,
-  3: 0xffb300
-};
+const ZONE_EDGE = { 1: 0x00f0ff, 2: 0xff2ec4, 3: 0xffb300 };
+
+function makeRoadTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0a0614';
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 90; i++) {
+    g.fillStyle = 'rgba(255,255,255,' + (Math.random() * 0.035).toFixed(3) + ')';
+    g.fillRect(Math.floor(Math.random() * 256), 0, 1, 256);
+  }
+  g.fillStyle = 'rgba(0, 240, 255, 0.045)';
+  for (let y = 0; y < 256; y += 64) g.fillRect(0, y, 256, 10);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 6);
+  return tex;
+}
 
 export class Track {
   constructor(scene) {
@@ -15,11 +31,13 @@ export class Track {
     this.roadHalf = 9;
     this.currentZone = 1;
 
-    // Reflektierende Fahrbahn (eine lange Plane, scrollt mit der Welt)
+    // Reflektierende Fahrbahn mit Asphalt-Textur
     this.roadMat = new THREE.MeshStandardMaterial({
+      map: makeRoadTexture(),
       color: 0x0b0716,
-      metalness: 0.85,
-      roughness: 0.32
+      metalness: 0.9,
+      roughness: 0.28,
+      envMapIntensity: 1.35
     });
     const roadGeo = new THREE.PlaneGeometry(this.roadHalf * 2, this.total);
     this.road = new THREE.Mesh(roadGeo, this.roadMat);
@@ -49,6 +67,16 @@ export class Track {
     this.markers = new THREE.InstancedMesh(markerGeo, this.markerMat, this.count * 4);
     this.markers.frustumCulled = false;
 
+    // Leuchtbaken am Fahrbahnrand (instanziert, pulsieren)
+    this.bakeMat = new THREE.MeshStandardMaterial({
+      color: 0xffb300,
+      emissive: 0xffb300,
+      emissiveIntensity: 1.4
+    });
+    const bakeGeo = new THREE.BoxGeometry(0.22, 0.5, 0.22);
+    this.bakes = new THREE.InstancedMesh(bakeGeo, this.bakeMat, this.count * 4);
+    this.bakes.frustumCulled = false;
+
     const dummy = new THREE.Object3D();
 
     for (let i = 0; i < this.count; i++) {
@@ -63,12 +91,20 @@ export class Track {
         dummy.updateMatrix();
         this.markers.setMatrixAt(i * 4 + m, dummy.matrix);
       }
+      for (let b = 0; b < 4; b++) {
+        const bx = b < 2 ? -(this.roadHalf + 0.55) : this.roadHalf + 0.55;
+        dummy.position.set(bx, 0.28, cz - 18 + b * 12.5);
+        dummy.updateMatrix();
+        this.bakes.setMatrixAt(i * 4 + b, dummy.matrix);
+      }
     }
 
     this.edges.instanceMatrix.needsUpdate = true;
     this.markers.instanceMatrix.needsUpdate = true;
+    this.bakes.instanceMatrix.needsUpdate = true;
     this.scene.add(this.edges);
     this.scene.add(this.markers);
+    this.scene.add(this.bakes);
   }
 
   getZone(distance) {
@@ -79,17 +115,24 @@ export class Track {
 
   update(delta, speed, zone) {
     const move = Math.max(speed, 0) * delta;
-    if (move <= 0) return;
+    if (move > 0) {
+      this.road.position.z += move;
+      this.edges.position.z += move;
+      this.markers.position.z += move;
+      this.bakes.position.z += move;
 
-    this.road.position.z += move;
-    this.edges.position.z += move;
-    this.markers.position.z += move;
-
-    if (this.road.position.z > 30) {
-      this.road.position.z -= this.total;
-      this.edges.position.z -= this.total;
-      this.markers.position.z -= this.total;
+      if (this.road.position.z > 30) {
+        this.road.position.z -= this.total;
+        this.edges.position.z -= this.total;
+        this.markers.position.z -= this.total;
+        this.bakes.position.z -= this.total;
+      }
     }
+
+    // Pulsierende Randstreifen und Baken
+    const pulse = 1.6 + Math.sin(performance.now() * 0.006) * 0.4;
+    this.edgeMat.emissiveIntensity = pulse;
+    this.bakeMat.emissiveIntensity = 1.1 + Math.sin(performance.now() * 0.009) * 0.5;
 
     if (zone !== this.currentZone) this.setZone(zone);
   }
