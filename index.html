@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NEON VELOCITY 3D</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas" aria-label="NEON VELOCITY 3D – Spielcanvas"></canvas>
+
+  <div id="hud" class="hidden" aria-hidden="false">
+    <div class="hud-top">
+      <div class="hud-block">
+        <span class="hud-label">TEMPO</span>
+        <span class="hud-value"><span id="hud-speed">0</span> <span class="hud-unit">km/h</span></span>
+      </div>
+      <div class="hud-block">
+        <span class="hud-label">DISTANZ</span>
+        <span class="hud-value"><span id="hud-distance">0</span> <span class="hud-unit">m</span></span>
+      </div>
+      <div class="hud-block">
+        <span class="hud-label">KOMBO</span>
+        <span id="hud-combo" class="hud-value">x1.0</span>
+      </div>
+      <div class="hud-block">
+        <span class="hud-label">ZONE</span>
+        <span id="hud-zone" class="hud-value">1</span>
+      </div>
+      <div class="hud-block">
+        <span class="hud-label">FPS</span>
+        <span id="hud-fps" class="hud-value">60</span>
+      </div>
+    </div>
+    <div class="hud-boost">
+      <span class="hud-label">NITRO</span>
+      <div class="boost-bar" role="progressbar" aria-label="Nitro-Energie" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+        <div id="boost-fill" class="boost-fill"></div>
+      </div>
+    </div>
+    <button id="btn-mute" class="btn-icon" type="button" aria-label="Ton an/aus">♪</button>
+  </div>
+
+  <div id="menu" class="overlay">
+    <div class="panel">
+      <h1>NEON <span>VELOCITY</span> 3D</h1>
+      <p class="tagline">Rase durch die Neon-Stadt der Nacht. Weiche Drohnen aus, sammle Energie, drifte durch die Zonen.</p>
+      <div class="difficulty" role="group" aria-label="Schwierigkeitsgrad">
+        <button class="btn diff-btn active" type="button" data-diff="1">Zone 1 · Leicht</button>
+        <button class="btn diff-btn" type="button" data-diff="2">Zone 2 · Mittel</button>
+        <button class="btn diff-btn" type="button" data-diff="3">Zone 3 · Extrem</button>
+      </div>
+      <button id="btn-start" class="btn btn-primary" type="button">STARTEN</button>
+      <p class="controls"><kbd>WASD</kbd> / <kbd>Pfeiltasten</kbd> · <kbd>Leertaste</kbd> Nitro · <kbd>S</kbd> Bremse · <kbd>P</kbd> Pause</p>
+      <p class="highscore">Highscore: <span id="menu-highscore">0</span></p>
+    </div>
+  </div>
+
+  <div id="pause" class="overlay hidden">
+    <div class="panel">
+      <h2>PAUSE</h2>
+      <button id="btn-resume" class="btn btn-primary" type="button">WEITER</button>
+      <button id="btn-restart-pause" class="btn" type="button">NEUSTART</button>
+      <button id="btn-menu-pause" class="btn" type="button">HAUPTMENÜ</button>
+    </div>
+  </div>
+
+  <div id="gameover" class="overlay hidden">
+    <div class="panel">
+      <h2>GAME OVER</h2>
+      <p class="tagline">Drohne erwischt – die Stadt gewinnt heute Nacht.</p>
+      <div class="stats">
+        <div>Distanz <span id="go-distance">0</span> m</div>
+        <div>Highscore <span id="go-highscore">0</span></div>
+        <div>Max. Tempo <span id="go-maxspeed">0</span> km/h</div>
+        <div>Pickups <span id="go-pickups">0</span></div>
+      </div>
+      <button id="btn-restart" class="btn btn-primary" type="button">NOCHMAL</button>
+      <button id="btn-menu" class="btn" type="button">HAUPTMENÜ</button>
+    </div>
+  </div>
+
+  <div id="touch-controls" class="hidden" aria-hidden="true">
+    <button id="touch-left" class="touch-btn" type="button" aria-label="Nach links">◀</button>
+    <button id="touch-right" class="touch-btn" type="button" aria-label="Nach rechts">▶</button>
+    <button id="touch-nitro" class="touch-btn touch-nitro" type="button" aria-label="Nitro-Boost">BOOST</button>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
