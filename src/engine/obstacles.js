@@ -6,6 +6,13 @@ const PICKUP_COLOR = 0x39ff14;
 const PICKUP_RING = 0x00f0ff;
 const SHIELD_COLOR = 0x00f0ff;
 const MAGNET_COLOR = 0xc77dff;
+const TRAFFIC_COLORS = [0x2a2a5a, 0x5a1a2a, 0x1a3a4a, 0x4a4a1a];
+
+function makeBox(w, h, d, mat) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.castShadow = true;
+  return m;
+}
 
 export class Obstacles {
   constructor(scene) {
@@ -14,6 +21,7 @@ export class Obstacles {
     this.t = 0;
     this.spawnTimer = 1.4;
     this.currentZone = 1;
+    this.trafficSpeedMul = 1;
   }
 
   createDrone(lane, zone) {
@@ -61,6 +69,77 @@ export class Obstacles {
       phase: Math.random() * Math.PI * 2,
       bob: 0.35 + Math.random() * 0.3,
       radius: 1.5
+    };
+  }
+
+  // ---- Verkehrsauto: fährt mit eigenem Tempo, bremst, wechselt Spuren (Kurven) ----
+  createTraffic(lane) {
+    const g = new THREE.Group();
+    const bodyColor = TRAFFIC_COLORS[Math.floor(Math.random() * TRAFFIC_COLORS.length)];
+
+    const bodyMat = new THREE.MeshPhysicalMaterial({
+      color: bodyColor, metalness: 0.6, roughness: 0.35, clearcoat: 1.0, clearcoatRoughness: 0.15
+    });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0c1226, metalness: 0.1, roughness: 0.05, transparent: true, opacity: 0.85
+    });
+
+    // Fahrgastzelle
+    const body = makeBox(1.7, 0.62, 3.6, bodyMat);
+    body.position.set(0, 0.68, 0);
+    g.add(body);
+    const cabin = makeBox(1.5, 0.45, 1.9, glassMat);
+    cabin.position.set(0, 1.15, 0.1);
+    g.add(cabin);
+
+    // Unterboden-Glow
+    const glowMat = new THREE.MeshStandardMaterial({ color: 0x00222a, emissive: 0x00f0ff, emissiveIntensity: 1.8 });
+    const glow = makeBox(1.6, 0.06, 3.2, glowMat);
+    glow.position.y = 0.12;
+    g.add(glow);
+
+    // Scheinwerfer + Rücklicht
+    const hlMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xd8fbff, emissiveIntensity: 2.6 });
+    const tlMat = new THREE.MeshStandardMaterial({ color: 0x300008, emissive: 0xff2244, emissiveIntensity: 2.0 });
+    for (const side of [-0.6, 0.6]) {
+      const hl = makeBox(0.4, 0.12, 0.08, hlMat);
+      hl.position.set(side, 0.72, -1.78);
+      g.add(hl);
+      const tl = makeBox(0.42, 0.12, 0.08, tlMat);
+      tl.position.set(side, 0.72, 1.78);
+      g.add(tl);
+    }
+    this.tlMat = tlMat;
+
+    // Räder (schwarz, vereinfacht)
+    const tireGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 14);
+    tireGeo.rotateZ(Math.PI / 2);
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x07070c, roughness: 0.92 });
+    for (const [x, z] of [[-0.85, -1.2], [0.85, -1.2], [-0.85, 1.2], [0.85, 1.2]]) {
+      const t = new THREE.Mesh(tireGeo, tireMat);
+      t.position.set(x, 0.32, z);
+      g.add(t);
+    }
+
+    g.position.set(lane, 0, -360);
+    this.scene.add(g);
+
+    // Geschwindigkeit relativ zum Spieler (0.4 = fährt langsam, wird eingeholt)
+    const speedFactor = 0.32 + Math.random() * 0.28;
+    return {
+      kind: 'traffic',
+      group: g,
+      radius: 1.5,
+      speedFactor,
+      baseSpeedFactor: speedFactor,
+      laneTarget: lane,
+      laneX: lane,
+      lateralSpeed: 2.4 + Math.random() * 1.6,
+      laneTimer: 4 + Math.random() * 6,
+      brakeTimer: 0,
+      braking: false,
+      passed: false,
+      phase: Math.random() * Math.PI * 2
     };
   }
 
@@ -124,9 +203,47 @@ export class Obstacles {
 
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
-      it.group.position.z += move;
 
-      if (it.kind === 'drone') {
+      if (it.kind === 'traffic') {
+        // eigenes Vorwärts-Tempo (langsamer als der Spieler → wird eingeholt)
+        it.group.position.z += move * it.speedFactor;
+
+        // Spurwechsel (Kurven): regelmäßig Zielspur wechseln
+        it.laneTimer -= delta;
+        if (it.laneTimer <= 0 && it.brakeTimer <= 0) {
+          const options = LANES.filter((l) => l !== it.laneTarget);
+          it.laneTarget = options[Math.floor(Math.random() * options.length)];
+          it.laneTimer = 5 + Math.random() * 6;
+        }
+        // seitlich zur Zielspur fahren
+        const ddx = it.laneTarget - it.group.position.x;
+        const lateral = Math.sign(ddx) * Math.min(Math.abs(ddx), it.lateralSpeed * delta);
+        it.group.position.x += lateral;
+        it.group.rotation.y = -lateral * 3.2;
+
+        // Bremsen: periodisch kurz abbremsen (Rücklicht leuchtet)
+        if (it.brakeTimer > 0) {
+          it.brakeTimer -= delta;
+          it.speedFactor = it.baseSpeedFactor * 0.35;
+          it.braking = true;
+        } else {
+          it.speedFactor = it.baseSpeedFactor;
+          it.braking = false;
+          if (Math.random() < delta * 0.06) {
+            it.brakeTimer = 1.2 + Math.random() * 1.6;
+            it.speedFactor = it.baseSpeedFactor * 0.3;
+          }
+        }
+        it.tlMat.emissiveIntensity = it.braking ? 4.2 : 2.0;
+
+        // Near Miss am Auto vorbei
+        if (!it.passed && it.group.position.z > 0.9) {
+          it.passed = true;
+          const dx = Math.abs(it.group.position.x - car.x);
+          if (dx < 3.6 && dx >= it.radius) nearMisses++;
+        }
+      } else if (it.kind === 'drone') {
+        it.group.position.z += move;
         it.group.position.y = it.baseY + Math.sin(this.t * 2.2 + it.phase) * it.bob;
         if (it.vx !== 0) {
           it.group.position.x += it.vx * delta;
@@ -136,17 +253,16 @@ export class Obstacles {
         it.group.rotation.y += delta * 1.5;
         it.blink.material.color.setHex(Math.sin(this.t * 6) > 0 ? 0xff3b2f : 0x220000);
 
-        // Near Miss: Drohne passiert das Auto knapp, ohne Kollision
         if (!it.passed && it.group.position.z > 0.6) {
           it.passed = true;
           const dx = Math.abs(it.group.position.x - car.x);
           if (dx < 3.4 && dx >= it.radius) nearMisses++;
         }
       } else {
+        it.group.position.z += move;
         it.group.rotation.y += delta * 2.2;
         it.ring.rotation.z += delta * 1.6;
 
-        // Magnet zieht Pickups und Powerups an
         if (magnetActive && it.group.position.z < 45) {
           const k = Math.min(1, delta * 5);
           it.group.position.x += (car.x - it.group.position.x) * k;
@@ -169,26 +285,34 @@ export class Obstacles {
 
   spawn(zone, difficulty) {
     const r = Math.random();
+    const trafficChance = [0, 0.22, 0.34, 0.42][zone];
+
+    if (r < trafficChance) {
+      this.addTraffic();
+      return;
+    }
+
+    const r2 = (r - trafficChance) / (1 - trafficChance);
     if (zone === 1) {
-      if (r < 0.45) this.addDrone();
-      else if (r < 0.62) this.addPickup();
-      else if (r < 0.72) this.addPowerup('shield');
-      else if (r < 0.82) this.addPowerup('magnet');
+      if (r2 < 0.42) this.addDrone();
+      else if (r2 < 0.6) this.addPickup();
+      else if (r2 < 0.7) this.addPowerup('shield');
+      else if (r2 < 0.8) this.addPowerup('magnet');
       else this.addDronePair();
     } else if (zone === 2) {
-      if (r < 0.35) this.addDrone();
-      else if (r < 0.55) this.addDronePair();
-      else if (r < 0.66) this.addPickup();
-      else if (r < 0.75) this.addPowerup('shield');
-      else if (r < 0.84) this.addPowerup('magnet');
+      if (r2 < 0.34) this.addDrone();
+      else if (r2 < 0.52) this.addDronePair();
+      else if (r2 < 0.64) this.addPickup();
+      else if (r2 < 0.73) this.addPowerup('shield');
+      else if (r2 < 0.82) this.addPowerup('magnet');
       else this.addMovingDrone();
     } else {
-      if (r < 0.3) this.addDronePair();
-      else if (r < 0.48) this.addDrone();
-      else if (r < 0.62) this.addMovingDrone();
-      else if (r < 0.72) this.addDronePairWithPickup();
-      else if (r < 0.82) this.addPickupRow();
-      else if (r < 0.91) this.addPowerup('shield');
+      if (r2 < 0.28) this.addDronePair();
+      else if (r2 < 0.46) this.addDrone();
+      else if (r2 < 0.6) this.addMovingDrone();
+      else if (r2 < 0.7) this.addDronePairWithPickup();
+      else if (r2 < 0.8) this.addPickupRow();
+      else if (r2 < 0.91) this.addPowerup('shield');
       else this.addPowerup('magnet');
     }
   }
@@ -204,6 +328,16 @@ export class Obstacles {
 
   addDrone() {
     this.items.push(this.createDrone(this.pickLane(), this.currentZone));
+  }
+
+  addTraffic() {
+    const lane = this.pickLane();
+    this.items.push(this.createTraffic(lane));
+    // selten zweites Auto auf Nachbarspur → es entsteht eine Lücke zum Überholen
+    if (Math.random() < 0.4) {
+      const other = LANES.filter((l) => l !== lane);
+      this.items.push(this.createTraffic(other[Math.floor(Math.random() * other.length)]));
+    }
   }
 
   addMovingDrone() {
@@ -253,7 +387,7 @@ export class Obstacles {
       const dzLimit = it.kind === 'drone' ? 2.4 : 2.6;
 
       if (dx < it.radius && dz < dzLimit) {
-        if (it.kind === 'drone') {
+        if (it.kind === 'drone' || it.kind === 'traffic') {
           if (shield) {
             shieldBreak = true;
             this.remove(it);
