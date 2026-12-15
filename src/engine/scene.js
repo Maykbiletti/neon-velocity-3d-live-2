@@ -25,23 +25,32 @@ const DAY_COLORS = {
 };
 
 const BUILDING_COLORS = [0x14112e, 0x1b1540, 0x101530];
+const DAY_BUILDING_COLOR = new THREE.Color(0xb8c2d2);
+const DAY_BUILDING_COLOR_TOP = new THREE.Color(0x9fb0c4);
+const DAY_ROOF_COLOR = new THREE.Color(0x99a3b3);
 const WINDOW_COLORS = [0x9fe8ff, 0xffc9ee, 0xffe9a8, 0xc9b8ff, 0xa4ffb8];
 const SIGN_TEXTS = ['NEON', 'VELOCITY', 'CYBER', 'NIGHT', 'CLUB 77', 'VOLT', 'KAIJU', 'ZONE'];
 
-// Große, helle Fensterfassade: 8x20 Fenster pro Kachel, 72% beleuchtet
-function makeWindowTexture() {
+function makeWindowTexture(isDay) {
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 256;
   const g = c.getContext('2d');
-  g.fillStyle = '#05030f';
+  g.fillStyle = isDay ? '#c9d2de' : '#05030f';
   g.fillRect(0, 0, 128, 256);
-  g.fillStyle = '#0d0b20';
+  g.fillStyle = isDay ? '#9aa6b8' : '#0d0b20';
   for (let i = 0; i <= 8; i++) g.fillRect(i * 16 - 1, 0, 2, 256);
   for (let j = 0; j <= 20; j++) g.fillRect(0, j * 12 - 1, 128, 2);
   for (let i = 0; i < 8; i++) {
     for (let j = 0; j < 20; j++) {
-      if (Math.random() < 0.72) {
+      if (isDay) {
+        g.fillStyle = '#38424f';
+        g.fillRect(2 + i * 16, 2 + j * 12, 12, 8);
+        if (Math.random() < 0.14) {
+          g.fillStyle = Math.random() < 0.7 ? '#dfe9f5' : '#9fc8ff';
+          g.fillRect(2 + i * 16, 2 + j * 12, 12, 8);
+        }
+      } else if (Math.random() < 0.72) {
         g.globalAlpha = 0.55 + Math.random() * 0.45;
         g.fillStyle = WINDOW_COLORS[(Math.random() * WINDOW_COLORS.length) | 0];
         g.fillRect(2 + i * 16, 2 + j * 12, 12, 8);
@@ -56,20 +65,26 @@ function makeWindowTexture() {
   return tex;
 }
 
-// Dunklere Büro-Fassade: nur 22% beleuchtete Fenster, mehr Abwechslung
-function makeWindowTextureDark() {
+function makeWindowTextureDark(isDay) {
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 256;
   const g = c.getContext('2d');
-  g.fillStyle = '#04030c';
+  g.fillStyle = isDay ? '#8f9aa8' : '#04030c';
   g.fillRect(0, 0, 128, 256);
-  g.fillStyle = '#0a0918';
+  g.fillStyle = isDay ? '#7a8594' : '#0a0918';
   for (let i = 0; i <= 8; i++) g.fillRect(i * 16 - 1, 0, 2, 256);
   for (let j = 0; j <= 20; j++) g.fillRect(0, j * 12 - 1, 128, 2);
   for (let i = 0; i < 8; i++) {
     for (let j = 0; j < 20; j++) {
-      if (Math.random() < 0.22) {
+      if (isDay) {
+        g.fillStyle = '#2f3844';
+        g.fillRect(2 + i * 16, 2 + j * 12, 12, 8);
+        if (Math.random() < 0.1) {
+          g.fillStyle = '#dfe9f5';
+          g.fillRect(2 + i * 16, 2 + j * 12, 12, 8);
+        }
+      } else if (Math.random() < 0.22) {
         g.globalAlpha = 0.4 + Math.random() * 0.5;
         g.fillStyle = WINDOW_COLORS[(Math.random() * WINDOW_COLORS.length) | 0];
         g.fillRect(2 + i * 16, 2 + j * 12, 12, 8);
@@ -108,7 +123,7 @@ function makeSignTexture(text, color) {
 
 function makeSkyTexture(isDay) {
   const c = document.createElement('canvas');
-  c.width = 8;
+  c.width = 64;
   c.height = 512;
   const g = c.getContext('2d');
   const grad = g.createLinearGradient(0, 0, 0, 512);
@@ -124,11 +139,30 @@ function makeSkyTexture(isDay) {
     grad.addColorStop(1, '#3a1460');
   }
   g.fillStyle = grad;
-  g.fillRect(0, 0, 8, 512);
+  g.fillRect(0, 0, 64, 512);
+  if (isDay) {
+    for (let i = 0; i < 14; i++) {
+      const y = 60 + Math.random() * 300;
+      const x = Math.random() * 64;
+      const w = 4 + Math.random() * 10;
+      const h = 1.5 + Math.random() * 3;
+      g.globalAlpha = 0.35 + Math.random() * 0.5;
+      g.fillStyle = '#ffffff';
+      g.beginPath();
+      g.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    const sun = g.createRadialGradient(32, 170, 2, 32, 170, 34);
+    sun.addColorStop(0, 'rgba(255,255,240,1)');
+    sun.addColorStop(0.25, 'rgba(255,244,200,0.9)');
+    sun.addColorStop(1, 'rgba(255,240,180,0)');
+    g.fillStyle = sun;
+    g.fillRect(0, 0, 64, 512);
+  }
   return new THREE.CanvasTexture(c);
 }
 
-// Ferne Skyline-Ebene: eine Textur, ein Draw Call, scrollt mit der Welt (Tiefe)
 function makeFarSkylineTexture() {
   const c = document.createElement('canvas');
   c.width = 1024;
@@ -166,7 +200,6 @@ function makeFarSkylineTexture() {
   return tex;
 }
 
-// Prozedurale Nacht-/Tag-Environment-Map: Stadt-Silhouette + beleuchtete Fenster + nasse Straße
 function makeCityEnvTexture(isDay) {
   const c = document.createElement('canvas');
   c.width = 1024;
@@ -187,7 +220,6 @@ function makeCityEnvTexture(isDay) {
   g.fillStyle = grad;
   g.fillRect(0, 0, 1024, 512);
 
-  // Skyline-Band mit Fenstern
   const horizon = 330;
   for (let x = 0; x < 1024; x += 26) {
     const h = 30 + Math.random() * 150;
@@ -208,7 +240,6 @@ function makeCityEnvTexture(isDay) {
     }
   }
 
-  // Boden: dunkle, nasse Straße mit Neon-Reflexen
   const gg = g.createLinearGradient(0, horizon, 0, 512);
   gg.addColorStop(0, isDay ? '#3a4250' : '#050308');
   gg.addColorStop(1, isDay ? '#2a3038' : '#020104');
@@ -247,7 +278,6 @@ export class GameScene {
     this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 900);
     this.camera.position.set(0, 5.2, 10);
 
-    // Environment: prozedurale Neon-Stadt statt Studio-Raum – Lack und Asphalt reflektieren die Stadt
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const nightTex = makeCityEnvTexture(false);
     nightTex.mapping = THREE.EquirectangularReflectionMapping;
@@ -258,8 +288,6 @@ export class GameScene {
     pmrem.dispose();
     this.scene.environment = this.envNight;
 
-    // HDR-Renderkette: HalfFloat-Target erhält Werte > 1.0 für selektiven Bloom.
-    // Bloom-Threshold 1.05 => nur echte Emissives glühen, keine hellen Flächen.
     const hdrTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
       type: THREE.HalfFloatType,
       samples: this.renderer.capabilities.isWebGL2 ? 4 : 0
@@ -271,7 +299,6 @@ export class GameScene {
       0.6, 0.35, 1.05
     );
     this.composer.addPass(this.bloom);
-    // OutputPass: Tonemapping + sRGB auf dem HDR-Buffer (ACES, statt flauem Ungetontem)
     this.composer.addPass(new OutputPass());
 
     this.zone = 1;
@@ -283,14 +310,14 @@ export class GameScene {
     this.sun.position.set(30, 60, -80);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
-    this.sun.shadow.camera.left = -30;
-    this.sun.shadow.camera.right = 30;
-    this.sun.shadow.camera.top = 30;
-    this.sun.shadow.camera.bottom = -30;
-    this.sun.shadow.camera.far = 220;
+    this.sun.shadow.camera.left = -80;
+    this.sun.shadow.camera.right = 80;
+    this.sun.shadow.camera.top = 80;
+    this.sun.shadow.camera.bottom = -80;
+    this.sun.shadow.camera.far = 400;
+    this.sun.shadow.bias = -0.0004;
     this.scene.add(this.sun);
 
-    // Rim-Licht: trennt das Auto vom Hintergrund (Backlight von hinten-oben)
     this.rim = new THREE.DirectionalLight(0x00f0ff, 1.5);
     this.rim.position.set(0, 3.5, 13);
     this.scene.add(this.rim);
@@ -309,7 +336,6 @@ export class GameScene {
     this.stars = this.createStars();
     this.lamps = new StreetLamps(this.scene);
 
-    // Ferne Skyline-Ebene: Tiefe für den Korridor (1 Draw Call)
     this.farSky = new THREE.Mesh(
       new THREE.PlaneGeometry(480, 230),
       new THREE.MeshBasicMaterial({
@@ -324,7 +350,6 @@ export class GameScene {
     this.farSky.frustumCulled = false;
     this.scene.add(this.farSky);
 
-    // Himmelskuppel für den Tag/Nacht-Zyklus
     const domeGeo = new THREE.SphereGeometry(680, 24, 16);
     this.nightDome = new THREE.Mesh(domeGeo, new THREE.MeshBasicMaterial({
       map: makeSkyTexture(false),
@@ -452,7 +477,6 @@ export class GameScene {
     this.camera.position.z += (tz - this.camera.position.z) * k;
     this.camera.lookAt(car.group.position.x * 0.6, 1.4, -14);
 
-    // Tag/Nacht-Übergang (sanft)
     this.dayFactor += ((this.dayTarget ? 1 : 0) - this.dayFactor) * Math.min(1, delta * 1.5);
     const df = this.dayFactor;
     this.ambient.color.copy(this._ambNight).lerp(DAY_COLORS.ambient, df);
@@ -470,7 +494,6 @@ export class GameScene {
       light.intensity = (light.nightIntensity || 18) + (3 - (light.nightIntensity || 18)) * df;
     }
 
-    // Rim-Licht folgt dem Auto, dimmt bei Tag
     this.rim.position.x = car.group.position.x * 0.7;
     this.rim.intensity = 1.5 * (1 - df * 0.8);
     this.rim.color.setHex(df > 0.5 ? 0xbfd8ff : 0x00f0ff);
@@ -481,9 +504,8 @@ export class GameScene {
       if (light.position.z > 40) light.position.z -= WORLD_LENGTH;
     }
 
-    // Ferne Skyline scrollt mit der Welt, wird tagsüber etwas blasser
     this.farSky.material.map.offset.x += move / 480;
-    this.farSky.material.opacity = 0.85 - df * 0.2;
+    this.farSky.material.opacity = 0.85 - df * 0.45;
 
     this.stars.position.z += move * 0.25;
     if (this.stars.position.z > 40) this.stars.position.z -= WORLD_LENGTH;
@@ -521,29 +543,33 @@ class Skyline {
     const accent = WINDOW_COLORS[seed % WINDOW_COLORS.length];
     const stepped = seed % 4 === 0;
 
-    // Fassaden-Varianten: helle und dunkle Bürotürme im Wechsel
     const useDark = seed % 3 === 0;
-    const tex = useDark ? makeWindowTextureDark() : makeWindowTexture();
-    tex.repeat.set(Math.max(1, Math.round(w / 16)), Math.max(1, Math.round(h / 24)));
+    const bodyNightTex = useDark ? makeWindowTextureDark(false) : makeWindowTexture(false);
+    const bodyDayTex = useDark ? makeWindowTextureDark(true) : makeWindowTexture(true);
+    const repX = Math.max(1, Math.round(w / 16));
+    const repY = Math.max(1, Math.round(h / 24));
+    bodyNightTex.repeat.set(repX, repY);
+    bodyDayTex.repeat.set(repX, repY);
 
     const winBase = 2.0;
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: BUILDING_COLORS[seed % BUILDING_COLORS.length],
+      map: bodyNightTex,
+      emissive: 0xffffff,
+      emissiveMap: bodyNightTex,
+      emissiveIntensity: winBase,
+      metalness: 0.45,
+      roughness: 0.4 + (seed % 5) * 0.05
+    });
     const body = new THREE.Mesh(
       new THREE.BoxGeometry(w, h, d),
-      new THREE.MeshStandardMaterial({
-        color: BUILDING_COLORS[seed % BUILDING_COLORS.length],
-        emissive: 0xffffff,
-        emissiveMap: tex,
-        emissiveIntensity: winBase,
-        metalness: 0.45,
-        roughness: 0.4 + (seed % 5) * 0.05
-      })
+      bodyMat
     );
     body.position.y = h / 2;
     body.castShadow = true;
     body.receiveShadow = true;
     group.add(body);
 
-    // Neon-Eckleisten an allen vier Kanten
     const stripMat = new THREE.MeshStandardMaterial({
       color: 0x050510,
       emissive: accent,
@@ -560,21 +586,26 @@ class Skyline {
       }
     }
 
-    // Abgesetzter Turmaufsatz (bricht die Kasten-Silhouette)
     const th = h * 0.32;
     const topBase = 1.8;
-    const ttex = makeWindowTexture();
-    ttex.repeat.set(Math.max(1, Math.round((w * 0.62) / 16)), Math.max(1, Math.round(th / 24)));
+    const tNight = makeWindowTexture();
+    const tDay = makeWindowTexture(true);
+    const trepX = Math.max(1, Math.round((w * 0.62) / 16));
+    const trepY = Math.max(1, Math.round(th / 24));
+    tNight.repeat.set(trepX, trepY);
+    tDay.repeat.set(trepX, trepY);
+    const topMat = new THREE.MeshStandardMaterial({
+      color: BUILDING_COLORS[(seed + 1) % BUILDING_COLORS.length],
+      map: tNight,
+      emissive: 0xffffff,
+      emissiveMap: tNight,
+      emissiveIntensity: topBase,
+      metalness: 0.45,
+      roughness: 0.55
+    });
     const top = new THREE.Mesh(
       new THREE.BoxGeometry(w * 0.62, th, d * 0.62),
-      new THREE.MeshStandardMaterial({
-        color: BUILDING_COLORS[(seed + 1) % BUILDING_COLORS.length],
-        emissive: 0xffffff,
-        emissiveMap: ttex,
-        emissiveIntensity: topBase,
-        metalness: 0.45,
-        roughness: 0.55
-      })
+      topMat
     );
     top.position.y = h + th / 2;
     top.visible = stepped;
@@ -582,17 +613,18 @@ class Skyline {
 
     const roofY = stepped ? h + th : h;
 
-    // Dachaufbauten: Wassertank, Klimaanlage, Dachschild, Antenne mit Blinklicht
+    const tankMat = new THREE.MeshStandardMaterial({ color: 0x151229, metalness: 0.6, roughness: 0.5 });
     const tank = new THREE.Mesh(
       new THREE.CylinderGeometry(1.1 + (seed % 3) * 0.4, 1.1 + (seed % 3) * 0.4, 1.6, 10),
-      new THREE.MeshStandardMaterial({ color: 0x151229, metalness: 0.6, roughness: 0.5 })
+      tankMat
     );
     tank.position.set(w * 0.22, roofY + 0.8, d * 0.18);
     group.add(tank);
 
+    const acMat = new THREE.MeshStandardMaterial({ color: 0x181430, metalness: 0.55, roughness: 0.55 });
     const acUnit = new THREE.Mesh(
       new THREE.BoxGeometry(1.6, 0.7, 1.2),
-      new THREE.MeshStandardMaterial({ color: 0x181430, metalness: 0.55, roughness: 0.55 })
+      acMat
     );
     acUnit.position.set(-w * 0.2, roofY + 0.35, -d * 0.2);
     group.add(acUnit);
@@ -604,7 +636,6 @@ class Skyline {
     roofSign.position.set(0, roofY + 0.5, side > 0 ? d / 2 - 0.3 : -(d / 2 - 0.3));
     group.add(roofSign);
 
-    // Leuchtband unter dem Dach (jedes zweite Gebäude)
     let band = null;
     if (seed % 2 === 0) {
       band = new THREE.Mesh(
@@ -629,7 +660,6 @@ class Skyline {
     beacon.position.set(-w * 0.1, roofY + 3.1, 0);
     group.add(beacon);
 
-    // Hologramm-Werbeschild (jedes dritte Gebäude)
     let holo = null;
     if (seed % 3 === 0) {
       const signTex = this.signTexs[seed % this.signTexs.length];
@@ -642,7 +672,6 @@ class Skyline {
       group.add(holo);
     }
 
-    // Beleuchteter Erdgeschoss-Eingang
     const entrance = new THREE.Mesh(
       new THREE.PlaneGeometry(3.4, 4.2),
       new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.8, toneMapped: false })
@@ -652,13 +681,18 @@ class Skyline {
     group.add(entrance);
 
     group.position.set(side * (30 + ((seed * 17) % 40)), 0, z);
-    // Einige Türme leicht drehen, damit die Skyline nicht perfekt ausgerichtet wirkt
     if (seed % 5 === 0) group.rotation.y = (Math.random() - 0.5) * 0.5;
     this.scene.add(group);
 
     return {
-      group, body, top, strips, stripMat, tank, acUnit, roofSign, band, antenna, beacon, holo, entrance,
+      group, body, top, strips, stripMat, tank, acUnit, tankMat, acMat, roofSign, band, antenna, beacon, holo, entrance,
       baseW: w, baseH: h, baseD: d, winBase, topBase,
+      bodyNightTex, bodyDayTex, topNightTex: tNight, topDayTex: tDay,
+      nightColor: bodyMat.color.clone(),
+      topNightColor: topMat.color.clone(),
+      nightTank: new THREE.Color(0x151229),
+      nightAc: new THREE.Color(0x181430),
+      dayTexOn: false,
       phase: Math.random() * Math.PI * 2
     };
   }
@@ -668,20 +702,46 @@ class Skyline {
     const t = performance.now();
     const df = dayFactor || 0;
     const k = Math.min(1, (delta || 0.016) * 3);
-    const winK = 1 - df * 0.88;
+    const winK = 1 - df * 0.93;
     const stripK = 1 - df * 0.92;
+
+    const dayTexOn = df > 0.5;
+
     for (const b of this.buildings) {
       b.group.position.z += move;
       const on = Math.sin(t * 0.004 + b.phase) > 0;
       if (df > 0.5) b.beacon.material.color.setHex(on ? 0x778899 : 0x445566);
       else b.beacon.material.color.setHex(on ? 0xff3b2f : 0x33000a);
-      b.entrance.material.opacity = (0.55 + Math.sin(t * 0.002 + b.phase) * 0.25) * (1 - df * 0.75);
+      b.entrance.material.opacity = (0.55 + Math.sin(t * 0.002 + b.phase) * 0.25) * (1 - df * 0.85);
       if (b.holo) b.holo.visible = df < 0.5;
+
+      if (dayTexOn !== b.dayTexOn) {
+        b.dayTexOn = dayTexOn;
+        const tex = dayTexOn ? b.bodyDayTex : b.bodyNightTex;
+        b.body.material.map = tex;
+        b.body.material.emissiveMap = tex;
+        b.body.material.needsUpdate = true;
+        if (b.top.visible) {
+          const ttex = dayTexOn ? b.topDayTex : b.topNightTex;
+          b.top.material.map = ttex;
+          b.top.material.emissiveMap = ttex;
+          b.top.material.needsUpdate = true;
+        }
+      }
+
+      b.body.material.color.copy(b.nightColor).lerp(DAY_BUILDING_COLOR, df);
       b.body.material.emissiveIntensity += (b.winBase * winK - b.body.material.emissiveIntensity) * k;
-      if (b.top.visible) b.top.material.emissiveIntensity += (b.topBase * winK - b.top.material.emissiveIntensity) * k;
+      if (b.top.visible) {
+        b.top.material.color.copy(b.topNightColor).lerp(DAY_BUILDING_COLOR_TOP, df);
+        b.top.material.emissiveIntensity += (b.topBase * winK - b.top.material.emissiveIntensity) * k;
+      }
       b.stripMat.emissiveIntensity += (1.9 * stripK - b.stripMat.emissiveIntensity) * k;
       b.roofSign.material.emissiveIntensity += (2.0 * stripK - b.roofSign.material.emissiveIntensity) * k;
       if (b.band) b.band.material.emissiveIntensity += (2.0 * stripK - b.band.material.emissiveIntensity) * k;
+
+      b.tankMat.color.copy(b.nightTank).lerp(DAY_ROOF_COLOR, df);
+      b.acMat.color.copy(b.nightAc).lerp(DAY_ROOF_COLOR, df);
+
       if (b.group.position.z > 40) {
         b.group.position.z -= this.total;
         this.reroll(b);
@@ -735,7 +795,6 @@ class Skyline {
   }
 }
 
-// Straßenlaternen: instanzierte Masten + echte Punktlichter, die mit der Welt mitwandern
 class StreetLamps {
   constructor(scene) {
     this.scene = scene;
