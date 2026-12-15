@@ -672,7 +672,10 @@ export class Obstacles {
     let gotMagnet = false;
     let slick = false;
 
-    for (const it of this.items) {
+    // Rueckwaerts iterieren: remove() (splice) ist waehrend der Schleife sicher,
+    // sonst wird das direkt folgende Item in diesem Frame uebersprungen.
+    for (let i = this.items.length - 1; i >= 0; i--) {
+      const it = this.items[i];
       const dx = Math.abs(it.group.position.x - car.x);
       const dz = Math.abs(it.group.position.z);
 
