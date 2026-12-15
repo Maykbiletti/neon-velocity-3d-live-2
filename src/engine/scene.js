@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 
 const WORLD_LENGTH = 2200;
 
@@ -28,7 +29,6 @@ const BUILDING_COLORS = [0x14112e, 0x1b1540, 0x101530];
 const WINDOW_COLORS = [0x9fe8ff, 0xffc9ee, 0xffe9a8, 0xc9b8ff, 0xa4ffb8];
 const SIGN_TEXTS = ['NEON', 'VELOCITY', 'CYBER', 'NIGHT', 'CLUB 77', 'VOLT', 'KAIJU', 'ZONE'];
 
-// Grosse, helle Fensterfassade: 8x20 Fenster pro Kachel, 72% beleuchtet
 function makeWindowTexture() {
   const c = document.createElement('canvas');
   c.width = 128;
@@ -43,6 +43,33 @@ function makeWindowTexture() {
     for (let j = 0; j < 20; j++) {
       if (Math.random() < 0.72) {
         g.globalAlpha = 0.55 + Math.random() * 0.45;
+        g.fillStyle = WINDOW_COLORS[(Math.random() * WINDOW_COLORS.length) | 0];
+        g.fillRect(2 + i * 16, 2 + j * 12, 12, 8);
+      }
+    }
+  }
+  g.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function makeWindowTextureDark() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#04030c';
+  g.fillRect(0, 0, 128, 256);
+  g.fillStyle = '#0a0918';
+  for (let i = 0; i <= 8; i++) g.fillRect(i * 16 - 1, 0, 2, 256);
+  for (let j = 0; j <= 20; j++) g.fillRect(0, j * 12 - 1, 128, 2);
+  for (let i = 0; i < 8; i++) {
+    for (let j = 0; j < 20; j++) {
+      if (Math.random() < 0.22) {
+        g.globalAlpha = 0.4 + Math.random() * 0.5;
         g.fillStyle = WINDOW_COLORS[(Math.random() * WINDOW_COLORS.length) | 0];
         g.fillRect(2 + i * 16, 2 + j * 12, 12, 8);
       }
@@ -100,6 +127,62 @@ function makeSkyTexture(isDay) {
   return new THREE.CanvasTexture(c);
 }
 
+function makeCityEnvTexture(isDay) {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 512;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 512);
+  if (isDay) {
+    grad.addColorStop(0, '#4a7cc9');
+    grad.addColorStop(0.5, '#9fc4e8');
+    grad.addColorStop(0.75, '#cfe4f5');
+    grad.addColorStop(1, '#8a94a8');
+  } else {
+    grad.addColorStop(0, '#020208');
+    grad.addColorStop(0.55, '#0a0620');
+    grad.addColorStop(0.8, '#1a0f38');
+    grad.addColorStop(1, '#2a1448');
+  }
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 1024, 512);
+
+  const horizon = 330;
+  for (let x = 0; x < 1024; x += 26) {
+    const h = 30 + Math.random() * 150;
+    const bw = 18 + Math.random() * 14;
+    g.fillStyle = isDay ? '#5a6a82' : '#0a0818';
+    g.fillRect(x, horizon - h, bw, h);
+    if (!isDay) {
+      for (let wy = 0; wy < h - 8; wy += 9) {
+        for (let wx = 0; wx < bw - 4; wx += 7) {
+          if (Math.random() < 0.28) {
+            g.fillStyle = ['#ffd27a', '#9fe8ff', '#ffb3e6', '#a4ffb8'][(Math.random() * 4) | 0];
+            g.globalAlpha = 0.4 + Math.random() * 0.6;
+            g.fillRect(x + 2 + wx, horizon - h + 3 + wy, 3, 4);
+            g.globalAlpha = 1;
+          }
+        }
+      }
+    }
+  }
+
+  const gg = g.createLinearGradient(0, horizon, 0, 512);
+  gg.addColorStop(0, isDay ? '#3a4250' : '#050308');
+  gg.addColorStop(1, isDay ? '#2a3038' : '#020104');
+  g.fillStyle = gg;
+  g.fillRect(0, horizon, 1024, 512);
+  if (!isDay) {
+    for (let i = 0; i < 44; i++) {
+      const x = Math.random() * 1024;
+      const y = horizon + 8 + Math.random() * 130;
+      g.fillStyle = Math.random() < 0.5 ? 'rgba(0,240,255,0.10)' : 'rgba(255,46,196,0.10)';
+      g.fillRect(x, y, 6 + Math.random() * 26, 1.5);
+    }
+  }
+  return new THREE.CanvasTexture(c);
+}
+
 export class GameScene {
   constructor(canvas) {
     this.renderer = new THREE.WebGLRenderer({
@@ -122,8 +205,14 @@ export class GameScene {
     this.camera.position.set(0, 5.2, 10);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const nightTex = makeCityEnvTexture(false);
+    nightTex.mapping = THREE.EquirectangularReflectionMapping;
+    const dayTex = makeCityEnvTexture(true);
+    dayTex.mapping = THREE.EquirectangularReflectionMapping;
+    this.envNight = pmrem.fromEquirectangular(nightTex).texture;
+    this.envDay = pmrem.fromEquirectangular(dayTex).texture;
     pmrem.dispose();
+    this.scene.environment = this.envNight;
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -132,6 +221,10 @@ export class GameScene {
       0.85, 0.55, 0.12
     );
     this.composer.addPass(this.bloom);
+
+    this.fxaa = new ShaderPass(FXAAShader);
+    this.fxaa.material.uniforms['resolution'].value.set(1 / window.innerWidth, 1 / window.innerHeight);
+    this.composer.addPass(this.fxaa);
 
     this.zone = 1;
 
@@ -161,8 +254,8 @@ export class GameScene {
     this.skyline = new Skyline(this.scene);
     this.particles = new ExhaustParticles(this.scene);
     this.stars = this.createStars();
+    this.lamps = new StreetLamps(this.scene);
 
-    // Himmelskuppel fuer den Tag/Nacht-Zyklus
     const domeGeo = new THREE.SphereGeometry(680, 24, 16);
     this.nightDome = new THREE.Mesh(domeGeo, new THREE.MeshBasicMaterial({
       map: makeSkyTexture(false),
@@ -230,6 +323,9 @@ export class GameScene {
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
     this.bloom.setSize(w, h);
+    if (this.fxaa && this.fxaa.material) {
+      this.fxaa.material.uniforms['resolution'].value.set(1 / w, 1 / h);
+    }
   }
 
   setZone(zone) {
@@ -290,7 +386,6 @@ export class GameScene {
     this.camera.position.z += (tz - this.camera.position.z) * k;
     this.camera.lookAt(car.group.position.x * 0.6, 1.4, -14);
 
-    // Tag/Nacht-Uebergang (sanft)
     this.dayFactor += ((this.dayTarget ? 1 : 0) - this.dayFactor) * Math.min(1, delta * 1.5);
     const df = this.dayFactor;
     this.ambient.color.copy(this._ambNight).lerp(DAY_COLORS.ambient, df);
@@ -301,6 +396,7 @@ export class GameScene {
     this.scene.fog.density = 0.0018 + (DAY_COLORS.fogDensity - 0.0018) * df;
     this.bloom.strength = 0.85 + (DAY_COLORS.bloom - 0.85) * df;
     this.renderer.toneMappingExposure = 1.2 + (DAY_COLORS.exposure - 1.2) * df;
+    this.scene.environment = df > 0.5 ? this.envDay : this.envNight;
     this.dayDome.material.opacity = df;
     this.stars.visible = df < 0.5;
     for (const light of this.accentLights) {
@@ -318,6 +414,7 @@ export class GameScene {
 
     this.skyline.update(delta, move, df);
     this.particles.update(delta, car, boosting, car.drifting);
+    this.lamps.update(delta, move, df);
   }
 
   render() {
@@ -348,7 +445,8 @@ class Skyline {
     const accent = WINDOW_COLORS[seed % WINDOW_COLORS.length];
     const stepped = seed % 4 === 0;
 
-    const tex = makeWindowTexture();
+    const useDark = seed % 3 === 0;
+    const tex = useDark ? makeWindowTextureDark() : makeWindowTexture();
     tex.repeat.set(Math.max(1, Math.round(w / 16)), Math.max(1, Math.round(h / 24)));
 
     const winBase = 2.0;
@@ -360,7 +458,7 @@ class Skyline {
         emissiveMap: tex,
         emissiveIntensity: winBase,
         metalness: 0.45,
-        roughness: 0.55
+        roughness: 0.4 + (seed % 5) * 0.05
       })
     );
     body.position.y = h / 2;
@@ -368,7 +466,6 @@ class Skyline {
     body.receiveShadow = true;
     group.add(body);
 
-    // Neon-Eckleisten an allen vier Kanten
     const stripMat = new THREE.MeshStandardMaterial({
       color: 0x050510,
       emissive: accent,
@@ -385,7 +482,6 @@ class Skyline {
       }
     }
 
-    // Abgesetzter Turmaufsatz (bricht die Kasten-Silhouette)
     const th = h * 0.32;
     const topBase = 1.8;
     const ttex = makeWindowTexture();
@@ -407,7 +503,6 @@ class Skyline {
 
     const roofY = stepped ? h + th : h;
 
-    // Dachaufbauten: Wassertank, Klimaanlage, Dachschild, Antenne mit Blinklicht
     const tank = new THREE.Mesh(
       new THREE.CylinderGeometry(1.1 + (seed % 3) * 0.4, 1.1 + (seed % 3) * 0.4, 1.6, 10),
       new THREE.MeshStandardMaterial({ color: 0x151229, metalness: 0.6, roughness: 0.5 })
@@ -429,6 +524,16 @@ class Skyline {
     roofSign.position.set(0, roofY + 0.5, side > 0 ? d / 2 - 0.3 : -(d / 2 - 0.3));
     group.add(roofSign);
 
+    let band = null;
+    if (seed % 2 === 0) {
+      band = new THREE.Mesh(
+        new THREE.BoxGeometry(w * 0.98, 0.16, d * 0.98),
+        new THREE.MeshStandardMaterial({ color: 0x050510, emissive: accent, emissiveIntensity: 2.0 })
+      );
+      band.position.y = roofY + 0.08;
+      group.add(band);
+    }
+
     const antenna = new THREE.Mesh(
       new THREE.CylinderGeometry(0.07, 0.07, 3.0, 6),
       new THREE.MeshStandardMaterial({ color: 0x222233, metalness: 0.8, roughness: 0.4 })
@@ -443,7 +548,6 @@ class Skyline {
     beacon.position.set(-w * 0.1, roofY + 3.1, 0);
     group.add(beacon);
 
-    // Hologramm-Werbeschild (jedes dritte Gebaeude)
     let holo = null;
     if (seed % 3 === 0) {
       const signTex = this.signTexs[seed % this.signTexs.length];
@@ -456,7 +560,6 @@ class Skyline {
       group.add(holo);
     }
 
-    // Beleuchteter Erdgeschoss-Eingang
     const entrance = new THREE.Mesh(
       new THREE.PlaneGeometry(3.4, 4.2),
       new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.8, toneMapped: false })
@@ -466,10 +569,11 @@ class Skyline {
     group.add(entrance);
 
     group.position.set(side * (30 + ((seed * 17) % 40)), 0, z);
+    if (seed % 5 === 0) group.rotation.y = (Math.random() - 0.5) * 0.5;
     this.scene.add(group);
 
     return {
-      group, body, top, strips, stripMat, tank, acUnit, roofSign, antenna, beacon, holo, entrance,
+      group, body, top, strips, stripMat, tank, acUnit, roofSign, band, antenna, beacon, holo, entrance,
       baseW: w, baseH: h, baseD: d, winBase, topBase,
       phase: Math.random() * Math.PI * 2
     };
@@ -493,6 +597,7 @@ class Skyline {
       if (b.top.visible) b.top.material.emissiveIntensity += (b.topBase * winK - b.top.material.emissiveIntensity) * k;
       b.stripMat.emissiveIntensity += (1.9 * stripK - b.stripMat.emissiveIntensity) * k;
       b.roofSign.material.emissiveIntensity += (2.0 * stripK - b.roofSign.material.emissiveIntensity) * k;
+      if (b.band) b.band.material.emissiveIntensity += (2.0 * stripK - b.band.material.emissiveIntensity) * k;
       if (b.group.position.z > 40) {
         b.group.position.z -= this.total;
         this.reroll(b);
@@ -531,6 +636,11 @@ class Skyline {
     b.acUnit.position.y = roofY + 0.35;
     b.roofSign.position.y = roofY + 0.5;
     b.roofSign.material.emissive.setHex(accent);
+    if (b.band) {
+      b.band.scale.set(sx, 1, sz);
+      b.band.position.y = roofY + 0.08;
+      b.band.material.emissive.setHex(accent);
+    }
     b.antenna.position.y = roofY + 1.5;
     b.beacon.position.y = roofY + 3.1;
     if (b.holo) {
@@ -538,6 +648,73 @@ class Skyline {
       b.holo.material.map = this.signTexs[Math.floor(Math.random() * this.signTexs.length)];
       b.holo.material.needsUpdate = true;
     }
+  }
+}
+
+class StreetLamps {
+  constructor(scene) {
+    this.scene = scene;
+    this.total = WORLD_LENGTH;
+    this.gap = 110;
+    this.count = Math.floor(this.total / this.gap);
+    this.offset = 0;
+
+    const poleGeo = new THREE.CylinderGeometry(0.09, 0.13, 7, 6);
+    const headGeo = new THREE.BoxGeometry(1.0, 0.16, 0.34);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x0c0c16, metalness: 0.75, roughness: 0.4 });
+    this.headMat = new THREE.MeshStandardMaterial({ color: 0xffe8c0, emissive: 0xffd9a0, emissiveIntensity: 2.4 });
+
+    this.poles = new THREE.InstancedMesh(poleGeo, poleMat, this.count * 2);
+    this.heads = new THREE.InstancedMesh(headGeo, this.headMat, this.count * 2);
+    this.poles.frustumCulled = false;
+    this.heads.frustumCulled = false;
+    this.scene.add(this.poles);
+    this.scene.add(this.heads);
+
+    this.lights = [];
+    for (let k = 0; k < 3; k++) {
+      const pl = new THREE.PointLight(0xffd9a0, 9, 34, 2);
+      pl.position.set((k % 2 === 0 ? -1 : 1) * 10.5, 6, 0);
+      this.scene.add(pl);
+      this.lights.push(pl);
+    }
+    this.dummy = new THREE.Object3D();
+  }
+
+  update(delta, move, dayFactor) {
+    this.offset = (this.offset + move) % this.total;
+    const d = this.dummy;
+    const df = dayFactor || 0;
+
+    for (let i = 0; i < this.count; i++) {
+      let z = (25 - i * this.gap + this.offset) % this.total;
+      if (z > 40) z -= this.total;
+      for (const side of [-1, 1]) {
+        const idx = i * 2 + (side === -1 ? 0 : 1);
+        const x = side * 10.5;
+        d.position.set(x, 0, z);
+        d.rotation.set(0, 0, 0);
+        d.scale.set(1, 1, 1);
+        d.updateMatrix();
+        this.poles.setMatrixAt(idx, d.matrix);
+        d.position.set(x, 6.95, z);
+        d.updateMatrix();
+        this.heads.setMatrixAt(idx, d.matrix);
+      }
+    }
+    this.poles.instanceMatrix.needsUpdate = true;
+    this.heads.instanceMatrix.needsUpdate = true;
+
+    const lightIdx = [0, Math.floor(this.count / 3), Math.floor((2 * this.count) / 3)];
+    for (let k = 0; k < this.lights.length; k++) {
+      const i = lightIdx[k];
+      let z = (25 - i * this.gap + this.offset) % this.total;
+      if (z > 40) z -= this.total;
+      this.lights[k].position.z = z;
+      this.lights[k].intensity = 9 * (1 - df * 0.85);
+    }
+
+    this.headMat.emissiveIntensity += ((2.4 * (1 - df * 0.85)) - this.headMat.emissiveIntensity) * Math.min(1, (delta || 0.016) * 3);
   }
 }
 

@@ -14,20 +14,17 @@ export class Car {
   }
 
   createBody() {
-    // ---- Karosserie: geschwungenes Sportwagen-Profil ----
-    // Profil in XY (x = Laenge, y = Hoehe), extrudiert und gedreht:
-    // Vorne = -Z, Laenge 4.2, Breite 1.86, Hoehe ~1.0
     const profile = new THREE.Shape();
     profile.moveTo(0.0, 0.24);
-    profile.quadraticCurveTo(0.02, 0.64, 0.55, 0.62);   // Nase
-    profile.quadraticCurveTo(0.98, 0.6, 1.35, 0.58);    // Haube
-    profile.quadraticCurveTo(1.75, 0.97, 2.3, 0.99);    // Windschutzscheibe
-    profile.lineTo(2.72, 0.99);                          // Dach
-    profile.quadraticCurveTo(3.18, 0.96, 3.42, 0.8);     // Fastback
-    profile.quadraticCurveTo(3.78, 0.7, 4.02, 0.66);     // Heckdeck
-    profile.lineTo(4.2, 0.6);                            // Heckspoilerkante
-    profile.lineTo(4.2, 0.2);                            // Heck unten
-    profile.lineTo(0.0, 0.2);                            // Unterboden
+    profile.quadraticCurveTo(0.02, 0.64, 0.55, 0.62);
+    profile.quadraticCurveTo(0.98, 0.6, 1.35, 0.58);
+    profile.quadraticCurveTo(1.75, 0.97, 2.3, 0.99);
+    profile.lineTo(2.72, 0.99);
+    profile.quadraticCurveTo(3.18, 0.96, 3.42, 0.8);
+    profile.quadraticCurveTo(3.78, 0.7, 4.02, 0.66);
+    profile.lineTo(4.2, 0.6);
+    profile.lineTo(4.2, 0.2);
+    profile.lineTo(0.0, 0.2);
     profile.closePath();
 
     const bodyGeo = new THREE.ExtrudeGeometry(profile, {
@@ -53,7 +50,6 @@ export class Car {
     body.castShadow = true;
     this.group.add(body);
 
-    // ---- Glas-Kabine + schraege Windschutzscheibe ----
     this.glassMat = new THREE.MeshPhysicalMaterial({
       color: 0x0c1226,
       metalness: 0.1,
@@ -72,7 +68,6 @@ export class Car {
     windshield.rotation.x = -0.5;
     this.group.add(windshield);
 
-    // ---- Neon-Seitenschweller ----
     const skirtMat = new THREE.MeshStandardMaterial({
       color: 0x001018,
       emissive: 0x00f0ff,
@@ -84,7 +79,6 @@ export class Car {
       this.group.add(skirt);
     }
 
-    // ---- Frontsplitter ----
     const splitter = new THREE.Mesh(
       new THREE.BoxGeometry(1.55, 0.1, 0.3),
       new THREE.MeshStandardMaterial({ color: 0x0a0a18, metalness: 0.8, roughness: 0.35 })
@@ -92,7 +86,6 @@ export class Car {
     splitter.position.set(0, 0.28, -2.05);
     this.group.add(splitter);
 
-    // ---- Scheinwerfer mit sichtbaren Lichtkegeln + Spotlights ----
     const hlMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xd8fbff, emissiveIntensity: 3.2 });
     const coneMat = new THREE.MeshBasicMaterial({
       color: 0x9ff8ff,
@@ -119,7 +112,6 @@ export class Car {
       this.group.add(spot.target);
     }
 
-    // ---- Heckleuchten-Band (bremsabhaengig) ----
     this.tailMat = new THREE.MeshStandardMaterial({
       color: 0x300008,
       emissive: 0xff2244,
@@ -129,7 +121,6 @@ export class Car {
     tail.position.set(0, 0.55, 2.12);
     this.group.add(tail);
 
-    // ---- Diffusor ----
     const diff = new THREE.Mesh(
       new THREE.BoxGeometry(1.4, 0.14, 0.35),
       new THREE.MeshStandardMaterial({ color: 0x0a0a18, metalness: 0.85, roughness: 0.3 })
@@ -137,7 +128,6 @@ export class Car {
     diff.position.set(0, 0.28, 2.0);
     this.group.add(diff);
 
-    // ---- Aktiver Heckfluegel ----
     this.wing = new THREE.Mesh(
       new THREE.BoxGeometry(1.85, 0.06, 0.42),
       new THREE.MeshStandardMaterial({ color: 0x1a1533, metalness: 0.85, roughness: 0.25 })
@@ -152,7 +142,6 @@ export class Car {
       this.group.add(strut);
     }
 
-    // ---- Aussenspiegel ----
     const mirrorMat = new THREE.MeshStandardMaterial({ color: 0x0d0d1a, metalness: 0.7, roughness: 0.4 });
     for (const side of [-1, 1]) {
       const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.22), mirrorMat);
@@ -163,7 +152,6 @@ export class Car {
       this.group.add(mirror);
     }
 
-    // ---- Antenne mit Leuchtspitze ----
     const antenna = new THREE.Mesh(
       new THREE.CylinderGeometry(0.012, 0.02, 0.6, 6),
       new THREE.MeshStandardMaterial({ color: 0x222233, metalness: 0.85, roughness: 0.4 })
@@ -177,7 +165,6 @@ export class Car {
     tip.position.set(0, 1.72, 0.35);
     this.group.add(tip);
 
-    // ---- Unterboden-Glow + Licht ----
     const glow = new THREE.Mesh(
       new THREE.BoxGeometry(1.7, 0.07, 3.7),
       new THREE.MeshStandardMaterial({ color: 0x00222a, emissive: 0x00f0ff, emissiveIntensity: 2.6 })
@@ -188,7 +175,6 @@ export class Car {
     underlight.position.set(0, 0.3, 0);
     this.group.add(underlight);
 
-    // ---- Raeder: Reifen + Felgenscheibe + Neon-Ring ----
     const tireGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.26, 18);
     tireGeo.rotateZ(Math.PI / 2);
     const tireMat = new THREE.MeshStandardMaterial({ color: 0x07070c, roughness: 0.92 });
@@ -216,7 +202,6 @@ export class Car {
       this.wheels.push(wheel);
     }
 
-    // ---- Energie-Schild (Bubble) ----
     this.shieldMesh = new THREE.Mesh(
       new THREE.SphereGeometry(2.05, 24, 16),
       new THREE.MeshBasicMaterial({
@@ -265,7 +250,6 @@ export class Car {
 
     if (input.brake) this.speed *= Math.max(0, 1 - delta * 2.6);
 
-    // Rutschig (Eis-/Oel-Fleck): Gripverlust + leichte Verlangsamung
     if (this.slippery > 0) {
       this.slippery = Math.max(0, this.slippery - delta);
       this.speed *= 1 - delta * 0.6;
@@ -302,7 +286,6 @@ export class Car {
     }
     if (this.wall) this.speed *= 0.82;
 
-    // Animation: Neigung, Gieren, Nickbewegung
     const lean = 0.18 + this.driftFactor * 0.42;
     this.group.rotation.z = -steer * lean * (0.5 + speedRatio);
     this.group.rotation.y = -steer * 0.07 * (0.4 + speedRatio) - this.driftFactor * steer * 0.06;
@@ -311,26 +294,26 @@ export class Car {
 
     this.group.position.x = this.x;
 
-    // Raeder drehen
     const spin = (this.speed / 0.42) * delta;
     for (const wheel of this.wheels) wheel.rotation.x += spin;
 
-    // Aktiver Heckfluegel: kippt bei Boost nach oben
+    const steerVis = steer * 0.32 * (0.35 + speedRatio);
+    for (const wi of [0, 1]) {
+      const w = this.wheels[wi];
+      w.rotation.y += (steerVis - w.rotation.y) * Math.min(1, delta * 10);
+    }
+
     const wingTarget = (this.boosting ? 0.22 : 0.05) - this.driftFactor * 0.12;
     this.wing.rotation.x += (wingTarget - this.wing.rotation.x) * Math.min(1, delta * 5);
 
-    // Neon-Felgen: Cyan normal, Magenta bei Boost
     this.rimMat.emissive.lerp(this._tmpColor.setHex(this.boosting ? 0xff2ec4 : 0x00f0ff), Math.min(1, delta * 8));
     this.rimMat.emissiveIntensity += ((this.boosting ? 3.0 : 1.6) - this.rimMat.emissiveIntensity) * Math.min(1, delta * 6);
 
-    // Karosserie glueht bei Boost leicht
     this.bodyMat.emissive.lerp(this._tmpColor.setHex(this.boosting ? 0x005a6e : 0x000000), Math.min(1, delta * 5));
     this.bodyMat.emissiveIntensity = this.boosting ? 0.35 : 0;
 
-    // Hecklicht: heller beim Bremsen
     this.tailMat.emissiveIntensity += ((input.brake ? 4.2 : 2.6) - this.tailMat.emissiveIntensity) * Math.min(1, delta * 8);
 
-    // Schild pulsieren
     if (this.shieldOn) {
       this.shieldMesh.rotation.y += delta * 2;
       this.shieldMesh.rotation.x += delta * 1.2;

@@ -4,21 +4,32 @@ const ZONE_EDGE = { 1: 0x00f0ff, 2: 0xff2ec4, 3: 0xffb300 };
 
 function makeRoadTexture() {
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = 512;
+  c.height = 512;
   const g = c.getContext('2d');
-  g.fillStyle = '#0a0614';
-  g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 90; i++) {
-    g.fillStyle = 'rgba(255,255,255,' + (Math.random() * 0.035).toFixed(3) + ')';
-    g.fillRect(Math.floor(Math.random() * 256), 0, 1, 256);
+  g.fillStyle = '#0a0712';
+  g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 2600; i++) {
+    const v = 16 + Math.random() * 30;
+    g.fillStyle = 'rgba(' + v + ',' + v + ',' + Math.round(v * 1.15) + ',' + (0.05 + Math.random() * 0.09).toFixed(3) + ')';
+    g.fillRect(Math.floor(Math.random() * 512), Math.floor(Math.random() * 512), 1 + Math.floor(Math.random() * 2), 1 + Math.floor(Math.random() * 2));
   }
-  g.fillStyle = 'rgba(0, 240, 255, 0.045)';
-  for (let y = 0; y < 256; y += 64) g.fillRect(0, y, 256, 10);
+  for (let i = 0; i < 6; i++) {
+    const x = 50 + i * 78 + Math.random() * 26;
+    g.fillStyle = 'rgba(2,2,8,0.55)';
+    g.fillRect(Math.floor(x), 0, 12 + Math.floor(Math.random() * 8), 512);
+    g.fillStyle = 'rgba(24,28,46,0.3)';
+    g.fillRect(Math.floor(x) + 15, 0, 4, 512);
+  }
+  for (let i = 0; i < 46; i++) {
+    g.fillStyle = 'rgba(130,190,255,' + (0.02 + Math.random() * 0.05).toFixed(3) + ')';
+    g.fillRect(Math.floor(Math.random() * 512), Math.floor(Math.random() * 512), 2 + Math.floor(Math.random() * 3), 26 + Math.floor(Math.random() * 70));
+  }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1, 6);
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -32,13 +43,14 @@ export class Track {
     this.currentZone = 1;
     this.day = false;
 
-    // Reflektierende Fahrbahn mit Asphalt-Textur
+    this.roadTex = makeRoadTexture();
+
     this.roadMat = new THREE.MeshStandardMaterial({
-      map: makeRoadTexture(),
+      map: this.roadTex,
       color: 0x0b0716,
-      metalness: 0.9,
-      roughness: 0.28,
-      envMapIntensity: 1.35
+      metalness: 0.85,
+      roughness: 0.16,
+      envMapIntensity: 2.6
     });
     const roadGeo = new THREE.PlaneGeometry(this.roadHalf * 2, this.total);
     this.road = new THREE.Mesh(roadGeo, this.roadMat);
@@ -48,7 +60,6 @@ export class Track {
     this.road.frustumCulled = false;
     this.scene.add(this.road);
 
-    // Neon-Randstreifen (instanziert)
     this.edgeMat = new THREE.MeshStandardMaterial({
       color: ZONE_EDGE[1],
       emissive: ZONE_EDGE[1],
@@ -58,7 +69,6 @@ export class Track {
     this.edges = new THREE.InstancedMesh(edgeGeo, this.edgeMat, this.count * 2);
     this.edges.frustumCulled = false;
 
-    // Fahrbahnmarkierungen (instanziert)
     this.markerMat = new THREE.MeshStandardMaterial({
       color: 0xccd4ff,
       emissive: 0x5f6cff,
@@ -68,7 +78,6 @@ export class Track {
     this.markers = new THREE.InstancedMesh(markerGeo, this.markerMat, this.count * 4);
     this.markers.frustumCulled = false;
 
-    // Leuchtbaken am Fahrbahnrand (instanziert, pulsieren)
     this.bakeMat = new THREE.MeshStandardMaterial({
       color: 0xffb300,
       emissive: 0xffb300,
@@ -130,12 +139,15 @@ export class Track {
       }
     }
 
-    // Pulsierende Randstreifen und Baken (bei Tag gedimmt)
     const dayK = this.day ? 0.3 : 1;
     const pulse = 1.6 + Math.sin(performance.now() * 0.006) * 0.4;
     this.edgeMat.emissiveIntensity = pulse * dayK;
     this.bakeMat.emissiveIntensity = (1.1 + Math.sin(performance.now() * 0.009) * 0.5) * dayK;
     this.markerMat.emissiveIntensity = 0.9 * dayK;
+
+    const k = Math.min(1, delta * 2);
+    this.roadMat.roughness += ((this.day ? 0.4 : 0.16) - this.roadMat.roughness) * k;
+    this.roadMat.envMapIntensity += ((this.day ? 0.9 : 2.6) - this.roadMat.envMapIntensity) * k;
 
     if (zone !== this.currentZone) this.setZone(zone);
   }
