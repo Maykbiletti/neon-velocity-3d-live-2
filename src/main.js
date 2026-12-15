@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { GameScene } from './engine/scene.js';
-import { Track } from './engine/track.js';
-import { Car } from './engine/car.js';
+import { Track, curveOffset, curveYaw } from './engine/track.js';
+import { Car, PAINTS } from './engine/car.js';
 import { Obstacles } from './engine/obstacles.js';
 import { AudioEngine } from './engine/audio.js';
 import { HUD } from './ui/hud.js';
 
 const HIGHSCORE_KEY = 'neon-velocity-3d-highscore';
 const SCORES_KEY = 'neon-velocity-3d-scores';
+const SETTINGS_KEY = 'neon-velocity-3d-settings';
 
 const $ = (id) => document.getElementById(id);
 const hud = new HUD();
@@ -25,7 +26,7 @@ function saveHighscore(v) {
   try {
     localStorage.setItem(HIGHSCORE_KEY, String(Math.floor(v)));
   } catch (err) {
-    /* Storage nicht verfuegbar – ignorieren */
+    /* Storage nicht verfügbar – ignorieren */
   }
 }
 
@@ -53,6 +54,28 @@ function addScore(v) {
     /* ignorieren */
   }
   return { rank: top.indexOf(value), scores: top };
+}
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    const s = raw ? JSON.parse(raw) : {};
+    return {
+      model: s.model === 'phantom' || s.model === 'viper' || s.model === 'titan' ? s.model : 'phantom',
+      paint: PAINTS[s.paint] !== undefined ? s.paint : 'blue',
+      mode: s.mode === 'day' || s.mode === 'night' || s.mode === 'auto' ? s.mode : 'auto'
+    };
+  } catch (err) {
+    return { model: 'phantom', paint: 'blue', mode: 'auto' };
+  }
+}
+
+function saveSettings(settings) {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch (err) {
+    /* ignorieren */
+  }
 }
 
 // ---------- Speedlines (Canvas-Overlay) ----------
@@ -109,7 +132,7 @@ class SpeedLines {
   }
 }
 
-// ---------- Boot (kein Top-Level-Return in Modulen) ----------
+// ---------- Boot ----------
 function boot() {
   let scene3d;
   try {
@@ -117,15 +140,16 @@ function boot() {
   } catch (err) {
     const panel = document.querySelector('#menu .panel');
     if (panel) {
-      panel.innerHTML = '<h2>WebGL nicht verfuegbar</h2><p class="tagline">NEON VELOCITY 3D benoetigt einen Browser mit WebGL-Unterstuetzung.</p>';
+      panel.innerHTML = '<h2>WebGL nicht verfügbar</h2><p class="tagline">NEON VELOCITY 3D benötigt einen Browser mit WebGL-Unterstützung.</p>';
     }
     $('menu').classList.remove('hidden');
     hud.el.hud.classList.add('hidden');
     return;
   }
 
+  const settings = loadSettings();
   const track = new Track(scene3d.scene);
-  const car = new Car(scene3d.scene);
+  const car = new Car(scene3d.scene, settings.model, settings.paint);
   const obstacles = new Obstacles(scene3d.scene);
   const audio = new AudioEngine();
   const speedLines = new SpeedLines($('speedlines'));
@@ -145,11 +169,58 @@ function boot() {
   let shield = false;
   let magnetTimer = 0;
   let isDay = false;
+  let dayMode = settings.mode; // 'auto' | 'day' | 'night'
 
   hud.setHighscore(highscore);
   hud.renderScores(loadScores(), 'menu');
+  initMenu();
 
-  // ---------- Menue-Buttons ----------
+  // ---------- Menü: Auto, Farbe, Tag/Nacht ----------
+  function initMenu() {
+    // Autos
+    document.querySelectorAll('.car-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.car-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        settings.model = btn.dataset.model;
+        saveSettings(settings);
+        rebuildCar();
+      });
+    });
+
+    // Farben
+    document.querySelectorAll('.paint-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.paint-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        settings.paint = btn.dataset.paint;
+        saveSettings(settings);
+        rebuildCar();
+      });
+    });
+
+    // Tag/Nacht
+    document.querySelectorAll('.mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.mode-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        settings.mode = btn.dataset.mode;
+        dayMode = settings.mode;
+        saveSettings(settings);
+      });
+    });
+
+    // Gespeicherte Auswahl anzeigen
+    document.querySelectorAll('.car-btn').forEach((b) => b.classList.toggle('active', b.dataset.model === settings.model));
+    document.querySelectorAll('.paint-btn').forEach((b) => b.classList.toggle('active', b.dataset.paint === settings.paint));
+    document.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === settings.mode));
+  }
+
+  function rebuildCar() {
+    car.setModel(settings.model, settings.paint);
+  }
+
+  // ---------- Menü-Buttons ----------
   $('btn-start').addEventListener('click', () => startGame());
 
   document.querySelectorAll('.diff-btn').forEach((btn) => {
@@ -205,6 +276,7 @@ function boot() {
   // ---------- Touch ----------
   function bindTouch(id, key) {
     const btn = $(id);
+    if (!btn) return;
     const set = (v) => { input[key] = v; };
     btn.addEventListener('pointerdown', (e) => { e.preventDefault(); set(true); });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => {
@@ -215,6 +287,7 @@ function boot() {
   bindTouch('touch-left', 'left');
   bindTouch('touch-right', 'right');
   bindTouch('touch-nitro', 'boost');
+  bindTouch('touch-brake', 'brake');
 
   // ---------- Spiel-Lebenszyklus ----------
   function startGame() {
@@ -297,20 +370,27 @@ function boot() {
       audio.zone();
     }
 
-    // Tag/Nacht: alle 2200 m wechselt die Tageszeit
-    const day = Math.floor(distance / 2200) % 2 === 1;
+    // Tag/Nacht: auto = alle 2200 m wechseln, day/night = fix
+    let day = isDay;
+    if (dayMode === 'auto') {
+      day = Math.floor(distance / 2200) % 2 === 1;
+    } else if (dayMode === 'day') {
+      day = true;
+    } else {
+      day = false;
+    }
     if (day !== isDay) {
       isDay = day;
       scene3d.setDayNight(isDay);
       track.setDay(isDay);
-      hud.fx(isDay ? 'TAGESLICHT' : 'NACHTEINBRUCH', 'good');
+      if (dayMode === 'auto') hud.fx(isDay ? 'TAGESLICHT' : 'NACHTEINBRUCH', 'good');
       audio.zone();
     }
 
-    car.update(delta, input, zone, difficulty);
+    car.update(delta, input, zone, difficulty, distance);
     const boosting = car.boosting;
 
-    const { nearMisses } = obstacles.update(delta, car, zone, difficulty, car.speed, magnetTimer > 0, isDay);
+    const { nearMisses } = obstacles.update(delta, car, zone, difficulty, car.speed, magnetTimer > 0, isDay, distance);
 
     if (nearMisses > 0) {
       combo += nearMisses;
@@ -319,7 +399,7 @@ function boot() {
       scene3d.addShake(0.22);
     }
 
-    const { hit, shieldBreak, collected, gotShield, gotMagnet, slick } = obstacles.checkCollisions(car, { shield });
+    const { hit, shieldBreak, collected, gotShield, gotMagnet, slick } = obstacles.checkCollisions(car, { shield }, distance);
 
     if (hit) {
       gameOver();
@@ -370,7 +450,7 @@ function boot() {
       if (magnetTimer === 0) hud.badge('magnet', false);
     }
 
-    track.update(delta, car.speed, zone);
+    track.update(delta, car.speed, zone, distance);
 
     distance += car.speed * delta;
     const kmh = car.speed * 3.6;
@@ -382,7 +462,7 @@ function boot() {
     if (boosting && !wasBoosting) scene3d.addShake(0.3);
     wasBoosting = boosting;
 
-    scene3d.update(delta, car, boosting);
+    scene3d.update(delta, car, boosting, distance);
     audio.updateMotor(Math.min(1.5, car.speed / car.maxSpeed), boosting);
 
     if (car.wall) {

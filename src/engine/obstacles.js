@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { curveOffset } from './track.js';
 
 const LANES = [-4.5, 0, 4.5];
 const DRONE_COLORS = [0xff2ec4, 0xff3b2f, 0xffb300];
@@ -6,7 +7,7 @@ const PICKUP_COLOR = 0x39ff14;
 const PICKUP_RING = 0x00f0ff;
 const SHIELD_COLOR = 0x00f0ff;
 const MAGNET_COLOR = 0xc77dff;
-const TRAFFIC_COLORS = [0x2a2a5a, 0x5a1a2a, 0x1a3a4a, 0x4a4a1a];
+const TRAFFIC_COLORS = [0x2a2a5a, 0x5a1a2a, 0x1a3a4a, 0x4a4a1a, 0x3a3a3a, 0x6a4a1a];
 
 function makeBox(w, h, d, mat) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -32,12 +33,10 @@ export class Obstacles {
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x181830, metalness: 0.7, roughness: 0.35 });
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x0b0b18, metalness: 0.6, roughness: 0.5 });
 
-    // Zentraler Rumpf (abgeflachte Box)
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.2, 0.54), darkMat);
     body.castShadow = true;
     g.add(body);
 
-    // Sensor-Auge (leuchtender Kern) auf dem Rumpf
     const core = new THREE.Mesh(
       new THREE.SphereGeometry(0.15, 12, 10),
       new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 2.4 })
@@ -45,7 +44,6 @@ export class Obstacles {
     core.position.y = 0.15;
     g.add(core);
 
-    // Landekufen
     const skidGeo = new THREE.BoxGeometry(0.34, 0.04, 0.08);
     for (const sx of [-0.18, 0.18]) {
       const skid = new THREE.Mesh(skidGeo, darkMat);
@@ -53,7 +51,6 @@ export class Obstacles {
       g.add(skid);
     }
 
-    // 4 Arme + Rotorblätter (X-Konfiguration, drehen sichtbar)
     const armGeo = new THREE.BoxGeometry(1.55, 0.05, 0.09);
     const bladeGeo = new THREE.BoxGeometry(0.85, 0.015, 0.14);
     const bladeMat = new THREE.MeshStandardMaterial({ color: 0x1c1c30, metalness: 0.5, roughness: 0.6 });
@@ -84,7 +81,6 @@ export class Obstacles {
       g.add(hub);
     }
 
-    // Warnlicht unten (blinkt)
     const blink = new THREE.Mesh(
       new THREE.SphereGeometry(0.1, 8, 8),
       new THREE.MeshBasicMaterial({ color: 0xff3b2f })
@@ -100,7 +96,7 @@ export class Obstacles {
       group: g,
       blink,
       rotors,
-      vx: 0,
+      laneX: lane,
       passed: false,
       baseY: 1.1,
       phase: Math.random() * Math.PI * 2,
@@ -109,48 +105,85 @@ export class Obstacles {
     };
   }
 
-  // ---- Verkehrsauto: faehrt mit eigenem Tempo, bremst, wechselt Spuren (Kurven) ----
+  // ---- Verkehrsauto: realistischeres Modell mit Dach, Motorhaube, Rädern, Lichtern ----
   createTraffic(lane) {
     const g = new THREE.Group();
     const bodyColor = TRAFFIC_COLORS[Math.floor(Math.random() * TRAFFIC_COLORS.length)];
 
     const bodyMat = new THREE.MeshPhysicalMaterial({
-      color: bodyColor, metalness: 0.6, roughness: 0.35, clearcoat: 1.0, clearcoatRoughness: 0.15
+      color: bodyColor, metalness: 0.65, roughness: 0.3, clearcoat: 1.0, clearcoatRoughness: 0.12
     });
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0x0c1226, metalness: 0.1, roughness: 0.05, transparent: true, opacity: 0.85
     });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x0a0a12, metalness: 0.7, roughness: 0.5 });
 
-    const body = makeBox(1.7, 0.62, 3.6, bodyMat);
-    body.position.set(0, 0.68, 0);
+    // Unterbau
+    const under = makeBox(1.7, 0.28, 3.7, darkMat);
+    under.position.y = 0.45;
+    g.add(under);
+
+    // Karosserie (leicht gewölbt via 2 Kästen: Unterteil + Dach)
+    const body = makeBox(1.72, 0.5, 3.8, bodyMat);
+    body.position.set(0, 0.75, 0);
     g.add(body);
-    const cabin = makeBox(1.5, 0.45, 1.9, glassMat);
-    cabin.position.set(0, 1.15, 0.1);
+
+    // Motorhaube + Kofferraum leicht abgesetzt
+    const hood = makeBox(1.6, 0.08, 1.3, bodyMat);
+    hood.position.set(0, 1.02, -1.15);
+    g.add(hood);
+    const trunk = makeBox(1.6, 0.08, 0.9, bodyMat);
+    trunk.position.set(0, 1.02, 1.25);
+    g.add(trunk);
+
+    // Glas-Kabine
+    const cabin = makeBox(1.5, 0.42, 1.9, glassMat);
+    cabin.position.set(0, 1.28, 0.1);
     g.add(cabin);
+    const windshield = makeBox(1.46, 0.3, 0.3, glassMat);
+    windshield.position.set(0, 1.22, -0.82);
+    windshield.rotation.x = -0.3;
+    g.add(windshield);
+    const rearGlass = makeBox(1.46, 0.28, 0.3, glassMat);
+    rearGlass.position.set(0, 1.2, 0.95);
+    rearGlass.rotation.x = 0.3;
+    g.add(rearGlass);
 
-    const glowMat = new THREE.MeshStandardMaterial({ color: 0x00222a, emissive: 0x00f0ff, emissiveIntensity: 1.8 });
-    const glow = makeBox(1.6, 0.06, 3.2, glowMat);
-    glow.position.y = 0.12;
-    g.add(glow);
+    // Stoßstangen
+    const bumperMat = new THREE.MeshStandardMaterial({ color: 0x14141c, metalness: 0.5, roughness: 0.6 });
+    const frontB = makeBox(1.78, 0.24, 0.25, bumperMat);
+    frontB.position.set(0, 0.58, -1.95);
+    g.add(frontB);
+    const rearB = makeBox(1.78, 0.24, 0.25, bumperMat);
+    rearB.position.set(0, 0.58, 1.95);
+    g.add(rearB);
 
-    const hlMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xd8fbff, emissiveIntensity: 2.6 });
+    // Scheinwerfer + Rücklichter
+    const hlMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xd8fbff, emissiveIntensity: 2.8 });
     const tlMat = new THREE.MeshStandardMaterial({ color: 0x300008, emissive: 0xff2244, emissiveIntensity: 2.0 });
     for (const side of [-0.6, 0.6]) {
-      const hl = makeBox(0.4, 0.12, 0.08, hlMat);
-      hl.position.set(side, 0.72, -1.78);
+      const hl = makeBox(0.42, 0.14, 0.1, hlMat);
+      hl.position.set(side, 0.8, -1.9);
       g.add(hl);
-      const tl = makeBox(0.42, 0.12, 0.08, tlMat);
-      tl.position.set(side, 0.72, 1.78);
+      const tl = makeBox(0.44, 0.14, 0.1, tlMat);
+      tl.position.set(side, 0.8, 1.9);
       g.add(tl);
     }
 
-    const tireGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 14);
+    // Räder: Reifen + Felge
+    const tireGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 16);
     tireGeo.rotateZ(Math.PI / 2);
     const tireMat = new THREE.MeshStandardMaterial({ color: 0x07070c, roughness: 0.92 });
-    for (const [x, z] of [[-0.85, -1.2], [0.85, -1.2], [-0.85, 1.2], [0.85, 1.2]]) {
+    const hubGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.26, 12);
+    hubGeo.rotateZ(Math.PI / 2);
+    const hubMat = new THREE.MeshStandardMaterial({ color: 0x9aa0ac, metalness: 0.85, roughness: 0.3 });
+    for (const [x, z] of [[-0.82, -1.25], [0.82, -1.25], [-0.82, 1.25], [0.82, 1.25]]) {
       const t = new THREE.Mesh(tireGeo, tireMat);
-      t.position.set(x, 0.32, z);
+      t.position.set(x, 0.34, z);
       g.add(t);
+      const hub = new THREE.Mesh(hubGeo, hubMat);
+      hub.position.set(x, 0.34, z);
+      g.add(hub);
     }
 
     g.position.set(lane, 0, -360);
@@ -164,8 +197,8 @@ export class Obstacles {
       radius: 1.5,
       speedFactor,
       baseSpeedFactor: speedFactor,
-      laneTarget: lane,
       laneX: lane,
+      laneTarget: lane,
       lateralSpeed: 2.4 + Math.random() * 1.6,
       laneTimer: 4 + Math.random() * 6,
       brakeTimer: 0,
@@ -193,13 +226,15 @@ export class Obstacles {
     warn.position.y = 1.0;
     g.add(warn);
 
-    g.position.set(this.pickLane(), 0, -330);
+    const lane = this.pickLane();
+    g.position.set(lane, 0, -330);
     this.scene.add(g);
 
     return {
       kind: 'barrier',
       group: g,
       warn,
+      laneX: lane,
       vx: (Math.random() < 0.5 ? -1 : 1) * (2.2 + Math.random() * 1.8),
       passed: false,
       radius: 1.7
@@ -280,10 +315,11 @@ export class Obstacles {
     ring.position.y = 0.03;
     g.add(ring);
 
-    g.position.set(this.pickLane(), 0, -330);
+    const lane = this.pickLane();
+    g.position.set(lane, 0, -330);
     this.scene.add(g);
 
-    return { kind: 'slick', group: g, ring, radius: 2.2 };
+    return { kind: 'slick', group: g, ring, laneX: lane, radius: 2.2 };
   }
 
   // ---- Laser-Gate: Reihe roter Strahlen mit einer Luecke ----
@@ -314,7 +350,7 @@ export class Obstacles {
     g.position.set(0, 0, -330);
     this.scene.add(g);
 
-    return { kind: 'laser', group: g, beams, beamMat, passed: false };
+    return { kind: 'laser', group: g, beams, beamMat, laneX: 0, passed: false };
   }
 
   createPickup(lane, zOffset) {
@@ -336,7 +372,7 @@ export class Obstacles {
     g.position.set(lane, 0.85, -330 + (zOffset || 0));
     this.scene.add(g);
 
-    return { kind: 'pickup', group: g, ring, core, radius: 1.2 };
+    return { kind: 'pickup', group: g, ring, core, laneX: lane, radius: 1.2 };
   }
 
   createPowerup(kind, lane, zOffset) {
@@ -359,7 +395,7 @@ export class Obstacles {
     g.position.set(lane, 0.9, -330 + (zOffset || 0));
     this.scene.add(g);
 
-    return { kind, group: g, ring, core, radius: 1.2 };
+    return { kind, group: g, ring, core, laneX: lane, radius: 1.2 };
   }
 
   reset() {
@@ -377,11 +413,19 @@ export class Obstacles {
     };
   }
 
-  update(delta, car, zone, difficulty, speed, magnetActive, isDay) {
+  // Welt-x eines Items = relative Spur + Kurvenversatz an seiner z-Position
+  applyCurve(it, wd) {
+    if (it.laneX === undefined) return;
+    const off = curveOffset(wd - it.group.position.z);
+    it.group.position.x = it.laneX + off;
+  }
+
+  update(delta, car, zone, difficulty, speed, magnetActive, isDay, wd) {
     this.t += delta;
     this.currentZone = zone;
     const move = Math.max(speed, 4) * delta;
     let nearMisses = 0;
+    const carWx = car.group ? car.group.position.x : car.x;
 
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
@@ -395,9 +439,9 @@ export class Obstacles {
           it.laneTarget = options[Math.floor(Math.random() * options.length)];
           it.laneTimer = 5 + Math.random() * 6;
         }
-        const ddx = it.laneTarget - it.group.position.x;
+        const ddx = it.laneTarget - it.laneX;
         const lateral = Math.sign(ddx) * Math.min(Math.abs(ddx), it.lateralSpeed * delta);
-        it.group.position.x += lateral;
+        it.laneX += lateral;
         it.group.rotation.y = -lateral * 3.2;
 
         if (it.brakeTimer > 0) {
@@ -413,36 +457,39 @@ export class Obstacles {
           }
         }
         it.tlMat.emissiveIntensity = it.braking ? 4.2 : 2.0;
+        this.applyCurve(it, wd);
 
         if (!it.passed && it.group.position.z > 0.9) {
           it.passed = true;
-          const dx = Math.abs(it.group.position.x - car.x);
+          const dx = Math.abs(it.group.position.x - carWx);
           if (dx < 3.6 && dx >= it.radius) nearMisses++;
         }
       } else if (it.kind === 'drone') {
         it.group.position.z += move;
         it.group.position.y = it.baseY + Math.sin(this.t * 2.2 + it.phase) * it.bob;
         if (it.vx !== 0) {
-          it.group.position.x += it.vx * delta;
-          if (it.group.position.x > 6.2) it.vx = -Math.abs(it.vx);
-          if (it.group.position.x < -6.2) it.vx = Math.abs(it.vx);
+          it.laneX += it.vx * delta;
+          if (it.laneX > 6.2) it.vx = -Math.abs(it.vx);
+          if (it.laneX < -6.2) it.vx = Math.abs(it.vx);
         }
+        this.applyCurve(it, wd);
         it.group.rotation.y += delta * 1.5;
         if (it.rotors) for (const r of it.rotors) r.rotation.y += delta * 42;
         it.blink.material.color.setHex(Math.sin(this.t * 6) > 0 ? 0xff3b2f : 0x220000);
 
         if (!it.passed && it.group.position.z > 0.6) {
           it.passed = true;
-          const dx = Math.abs(it.group.position.x - car.x);
+          const dx = Math.abs(it.group.position.x - carWx);
           if (dx < 3.4 && dx >= it.radius) nearMisses++;
         }
       } else if (it.kind === 'chaser') {
         it.group.position.z += move * 1.12;
         if (!it.passed) {
-          const dx = car.x - it.group.position.x;
+          const dx = carWx - it.group.position.x;
           const maxStep = 3.2 * delta;
-          it.group.position.x += Math.max(-maxStep, Math.min(maxStep, dx));
+          it.laneX += Math.max(-maxStep, Math.min(maxStep, dx));
         }
+        this.applyCurve(it, wd);
         it.group.position.y = it.baseY + Math.sin(this.t * 2.6 + it.phase) * 0.3;
         it.group.rotation.y += delta * 2.2;
         if (it.rotors) for (const r of it.rotors) r.rotation.y += delta * 42;
@@ -450,59 +497,66 @@ export class Obstacles {
 
         if (!it.passed && it.group.position.z > 0.8) {
           it.passed = true;
-          const dx = Math.abs(it.group.position.x - car.x);
+          const dx = Math.abs(it.group.position.x - carWx);
           if (dx < 3.2 && dx >= it.radius) nearMisses++;
         }
       } else if (it.kind === 'barrier') {
         it.group.position.z += move;
-        it.group.position.x += it.vx * delta;
-        if (it.group.position.x > 6.4) it.vx = -Math.abs(it.vx);
-        if (it.group.position.x < -6.4) it.vx = Math.abs(it.vx);
+        it.laneX += it.vx * delta;
+        if (it.laneX > 6.4) it.vx = -Math.abs(it.vx);
+        if (it.laneX < -6.4) it.vx = Math.abs(it.vx);
+        this.applyCurve(it, wd);
         it.warn.material.color.setHex(Math.sin(this.t * 7) > 0 ? 0xffb300 : 0x441100);
 
         if (!it.passed && it.group.position.z > 0.8) {
           it.passed = true;
-          const dx = Math.abs(it.group.position.x - car.x);
+          const dx = Math.abs(it.group.position.x - carWx);
           if (dx < 3.6 && dx >= it.radius) nearMisses++;
         }
       } else if (it.kind === 'pendulum') {
         it.group.position.z += move;
         it.angle = Math.sin(this.t * it.speed + it.phase) * it.amp;
         it.group.rotation.y = it.angle;
+        const off = curveOffset(wd - it.group.position.z);
+        it.group.position.x = it.pivotX + off;
         it.light.material.color.setHex(Math.sin(this.t * 8) > 0 ? 0xff3b2f : 0x550000);
 
         if (!it.passed && it.group.position.z > 0.8) {
           it.passed = true;
           const cov = this.armCoverage(it);
-          if (!(car.x >= cov.min && car.x <= cov.max)) {
-            const d = Math.min(Math.abs(car.x - cov.min), Math.abs(car.x - cov.max));
+          if (!(carWx >= cov.min + off && carWx <= cov.max + off)) {
+            const d = Math.min(Math.abs(carWx - (cov.min + off)), Math.abs(carWx - (cov.max + off)));
             if (d < 1.2) nearMisses++;
           }
         }
       } else if (it.kind === 'laser') {
         it.group.position.z += move;
         it.beamMat.emissiveIntensity = 2.2 + Math.sin(this.t * 10) * 0.8;
+        this.applyCurve(it, wd);
 
         if (!it.passed && it.group.position.z > 0.8) {
           it.passed = true;
+          const off = curveOffset(wd - it.group.position.z);
           let best = 1e9;
           for (const b of it.beams) {
-            best = Math.min(best, Math.abs(car.x - b.min), Math.abs(car.x - b.max));
+            best = Math.min(best, Math.abs(carWx - (b.min + off)), Math.abs(carWx - (b.max + off)));
           }
           if (best < 1.15) nearMisses++;
         }
       } else if (it.kind === 'slick') {
         it.group.position.z += move;
         it.ring.rotation.z += delta * 1.4;
+        this.applyCurve(it, wd);
       } else {
         it.group.position.z += move;
+        this.applyCurve(it, wd);
         it.group.rotation.y += delta * 2.2;
         it.ring.rotation.z += delta * 1.6;
 
         if (magnetActive && it.group.position.z < 45) {
           const k = Math.min(1, delta * 5);
-          it.group.position.x += (car.x - it.group.position.x) * k;
-          it.group.position.z += (0.8 - it.group.position.z) * k * 0.8;
+          it.laneX += (carWx - it.group.position.x) * k;
+          this.applyCurve(it, wd);
         }
       }
 
@@ -663,8 +717,9 @@ export class Obstacles {
     this.items.push(this.createPowerup(kind, this.pickLane(), 0));
   }
 
-  checkCollisions(car, opts) {
+  checkCollisions(car, opts, wd) {
     const shield = !!(opts && opts.shield);
+    const wdC = wd || 0;
     let hit = null;
     let shieldBreak = false;
     let collected = 0;
@@ -672,11 +727,11 @@ export class Obstacles {
     let gotMagnet = false;
     let slick = false;
 
-    // Rueckwaerts iterieren: remove() (splice) ist waehrend der Schleife sicher,
-    // sonst wird das direkt folgende Item in diesem Frame uebersprungen.
+    const carWx = car.group ? car.group.position.x : car.x;
+
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
-      const dx = Math.abs(it.group.position.x - car.x);
+      const dx = Math.abs(it.group.position.x - carWx);
       const dz = Math.abs(it.group.position.z);
 
       if (it.kind === 'slick') {
@@ -689,8 +744,9 @@ export class Obstacles {
 
       if (it.kind === 'pendulum') {
         if (dz > 1.7) continue;
+        const off = curveOffset(wdC - it.group.position.z);
         const cov = this.armCoverage(it);
-        if (car.x >= cov.min - 0.3 && car.x <= cov.max + 0.3) {
+        if (carWx >= cov.min + off - 0.3 && carWx <= cov.max + off + 0.3) {
           if (shield) {
             shieldBreak = true;
             this.remove(it);
@@ -704,7 +760,8 @@ export class Obstacles {
 
       if (it.kind === 'laser') {
         if (dz > 1.5) continue;
-        const inside = it.beams.some((b) => car.x > b.min && car.x < b.max);
+        const off = curveOffset(wdC - it.group.position.z);
+        const inside = it.beams.some((b) => carWx > b.min + off && carWx < b.max + off);
         if (inside) {
           if (shield) {
             shieldBreak = true;

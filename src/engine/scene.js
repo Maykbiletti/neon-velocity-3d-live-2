@@ -3,6 +3,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { curveOffset, curveYaw } from './track.js';
+import { CityProps } from './city.js';
 
 const WORLD_LENGTH = 2200;
 
@@ -335,6 +337,7 @@ export class GameScene {
     this.particles = new ExhaustParticles(this.scene);
     this.stars = this.createStars();
     this.lamps = new StreetLamps(this.scene);
+    this.city = new CityProps(this.scene);
 
     this.farSky = new THREE.Mesh(
       new THREE.PlaneGeometry(480, 230),
@@ -449,7 +452,7 @@ export class GameScene {
     this.camera.lookAt(0, 1, -12);
   }
 
-  update(delta, car, boosting) {
+  update(delta, car, boosting, wd) {
     const maxSpeed = car.maxSpeed || 1;
     const ratio = Math.min(1.5, car.speed / maxSpeed);
     this.speedRatio += (ratio - this.speedRatio) * Math.min(1, delta * 4);
@@ -475,7 +478,10 @@ export class GameScene {
     this.camera.position.x += (tx + ox - this.camera.position.x) * k;
     this.camera.position.y += (ty + oy - this.camera.position.y) * k;
     this.camera.position.z += (tz - this.camera.position.z) * k;
-    this.camera.lookAt(car.group.position.x * 0.6, 1.4, -14);
+
+    // Blickziel folgt der Kurve: sanfter Yaw in Kurvenrichtung
+    const yaw = curveYaw(wd || 0);
+    this.camera.lookAt(car.group.position.x * 0.6 + yaw * 5, 1.4, -14);
 
     this.dayFactor += ((this.dayTarget ? 1 : 0) - this.dayFactor) * Math.min(1, delta * 1.5);
     const df = this.dayFactor;
@@ -510,9 +516,10 @@ export class GameScene {
     this.stars.position.z += move * 0.25;
     if (this.stars.position.z > 40) this.stars.position.z -= WORLD_LENGTH;
 
-    this.skyline.update(delta, move, df);
+    this.skyline.update(delta, move, df, wd || 0);
     this.particles.update(delta, car, boosting, car.drifting);
-    this.lamps.update(delta, move, df);
+    this.lamps.update(delta, move, df, wd || 0);
+    this.city.update(delta, move, wd || 0, df);
   }
 
   render() {
@@ -680,13 +687,14 @@ class Skyline {
     entrance.position.set(side > 0 ? -(d / 2 + 0.05) : d / 2 + 0.05, 2.1, 0);
     group.add(entrance);
 
-    group.position.set(side * (30 + ((seed * 17) % 40)), 0, z);
+    const baseX = side * (30 + ((seed * 17) % 40));
+    group.position.set(baseX, 0, z);
     if (seed % 5 === 0) group.rotation.y = (Math.random() - 0.5) * 0.5;
     this.scene.add(group);
 
     return {
       group, body, top, strips, stripMat, tank, acUnit, tankMat, acMat, roofSign, band, antenna, beacon, holo, entrance,
-      baseW: w, baseH: h, baseD: d, winBase, topBase,
+      baseW: w, baseH: h, baseD: d, winBase, topBase, baseX,
       bodyNightTex, bodyDayTex, topNightTex: tNight, topDayTex: tDay,
       nightColor: bodyMat.color.clone(),
       topNightColor: topMat.color.clone(),
@@ -697,8 +705,8 @@ class Skyline {
     };
   }
 
-  update(delta, move, dayFactor) {
-    if (move <= 0) return;
+  update(delta, move, dayFactor, wd) {
+    if (move <= 0 && wd === 0) return;
     const t = performance.now();
     const df = dayFactor || 0;
     const k = Math.min(1, (delta || 0.016) * 3);
@@ -709,6 +717,13 @@ class Skyline {
 
     for (const b of this.buildings) {
       b.group.position.z += move;
+      if (b.group.position.z > 40) {
+        b.group.position.z -= this.total;
+        this.reroll(b);
+      }
+      // Gebäude folgen der Kurve
+      b.group.position.x = b.baseX + curveOffset(wd - b.group.position.z);
+
       const on = Math.sin(t * 0.004 + b.phase) > 0;
       if (df > 0.5) b.beacon.material.color.setHex(on ? 0x778899 : 0x445566);
       else b.beacon.material.color.setHex(on ? 0xff3b2f : 0x33000a);
@@ -741,11 +756,6 @@ class Skyline {
 
       b.tankMat.color.copy(b.nightTank).lerp(DAY_ROOF_COLOR, df);
       b.acMat.color.copy(b.nightAc).lerp(DAY_ROOF_COLOR, df);
-
-      if (b.group.position.z > 40) {
-        b.group.position.z -= this.total;
-        this.reroll(b);
-      }
     }
   }
 
@@ -825,7 +835,7 @@ class StreetLamps {
     this.dummy = new THREE.Object3D();
   }
 
-  update(delta, move, dayFactor) {
+  update(delta, move, dayFactor, wd) {
     this.offset = (this.offset + move) % this.total;
     const d = this.dummy;
     const df = dayFactor || 0;
@@ -833,9 +843,10 @@ class StreetLamps {
     for (let i = 0; i < this.count; i++) {
       let z = (25 - i * this.gap + this.offset) % this.total;
       if (z > 40) z -= this.total;
+      const off = curveOffset(wd - z);
       for (const side of [-1, 1]) {
         const idx = i * 2 + (side === -1 ? 0 : 1);
-        const x = side * 10.5;
+        const x = side * 10.5 + off;
         d.position.set(x, 0, z);
         d.rotation.set(0, 0, 0);
         d.scale.set(1, 1, 1);
@@ -855,6 +866,7 @@ class StreetLamps {
       let z = (25 - i * this.gap + this.offset) % this.total;
       if (z > 40) z -= this.total;
       this.lights[k].position.z = z;
+      this.lights[k].position.x = (k % 2 === 0 ? -1 : 1) * 10.5 + curveOffset(wd - z);
       this.lights[k].intensity = 9 * (1 - df * 0.85);
     }
 

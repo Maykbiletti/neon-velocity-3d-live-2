@@ -191,6 +191,74 @@ html, body {
 
 .difficulty { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; margin-bottom: 1.4rem; }
 
+/* ---------- Menü-Auswahl (Fahrzeug, Farbe, Tageszeit) ---------- */
+.menu-section { margin-bottom: 1rem; }
+
+.menu-section h3 {
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  color: var(--dim);
+  margin-bottom: 0.5rem;
+}
+
+.select-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+}
+
+.select-row .btn {
+  min-height: 40px;
+  padding: 0.5rem 0.9rem;
+  font-size: 0.72rem;
+}
+
+.car-btn.active {
+  border-color: var(--neon-cyan);
+  color: #ffffff;
+  background: rgba(0, 240, 255, 0.12);
+  box-shadow: 0 0 14px rgba(0, 240, 255, 0.5);
+}
+
+.mode-btn.active {
+  border-color: var(--neon-violet);
+  color: #ffffff;
+  background: rgba(199, 125, 255, 0.12);
+  box-shadow: 0 0 14px rgba(199, 125, 255, 0.5);
+}
+
+.paint-row .btn { padding-left: 0.55rem; padding-right: 0.55rem; }
+
+.paint-btn { position: relative; }
+
+.paint-btn::before {
+  content: '';
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  margin-right: 0.4rem;
+  vertical-align: -0.05rem;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.paint-btn[data-paint="blue"]::before { background: #1c3faa; }
+.paint-btn[data-paint="red"]::before { background: #b81d2f; }
+.paint-btn[data-paint="silver"]::before { background: #b9c0cc; }
+.paint-btn[data-paint="green"]::before { background: #1f8a4c; }
+.paint-btn[data-paint="gold"]::before { background: #c9a227; }
+.paint-btn[data-paint="black"]::before { background: #17191f; }
+
+.paint-btn.active {
+  border-color: #ffffff;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.35);
+}
+
 /* ---------- Buttons ---------- */
 .btn {
   display: inline-block;
@@ -527,6 +595,15 @@ kbd {
 }
 
 .touch-nitro:active { background: rgba(255, 46, 196, 0.4); }
+
+.touch-brake {
+  background: rgba(255, 59, 47, 0.14);
+  border-color: rgba(255, 59, 47, 0.65);
+  box-shadow: 0 0 12px rgba(255, 59, 47, 0.25);
+  font-size: 0.8rem;
+}
+
+.touch-brake:active { background: rgba(255, 59, 47, 0.4); }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 640px) {

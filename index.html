@@ -66,6 +66,37 @@
     <div class="panel">
       <h1>NEON <span>VELOCITY</span> 3D</h1>
       <p class="tagline">Rase durch die Neon-Stadt der Nacht. Weiche Drohnen knapp aus, sammle Energie, drifte durch die Zonen – Near Misses füllen deine Kombo.</p>
+
+      <div class="menu-section">
+        <h3>FAHRZEUG</h3>
+        <div class="select-row" role="group" aria-label="Fahrzeug wählen">
+          <button class="btn car-btn active" type="button" data-model="phantom">Phantom GT</button>
+          <button class="btn car-btn" type="button" data-model="viper">Viper S</button>
+          <button class="btn car-btn" type="button" data-model="titan">Titan GT</button>
+        </div>
+      </div>
+
+      <div class="menu-section">
+        <h3>LACKIERUNG</h3>
+        <div class="select-row paint-row" role="group" aria-label="Farbe wählen">
+          <button class="btn paint-btn active" type="button" data-paint="blue" aria-label="Blau">Blau</button>
+          <button class="btn paint-btn" type="button" data-paint="red" aria-label="Rot">Rot</button>
+          <button class="btn paint-btn" type="button" data-paint="silver" aria-label="Silber">Silber</button>
+          <button class="btn paint-btn" type="button" data-paint="green" aria-label="Grün">Grün</button>
+          <button class="btn paint-btn" type="button" data-paint="gold" aria-label="Gold">Gold</button>
+          <button class="btn paint-btn" type="button" data-paint="black" aria-label="Schwarz">Schwarz</button>
+        </div>
+      </div>
+
+      <div class="menu-section">
+        <h3>TAGESZEIT</h3>
+        <div class="select-row" role="group" aria-label="Tageszeit wählen">
+          <button class="btn mode-btn active" type="button" data-mode="auto">Auto</button>
+          <button class="btn mode-btn" type="button" data-mode="day">Tag</button>
+          <button class="btn mode-btn" type="button" data-mode="night">Nacht</button>
+        </div>
+      </div>
+
       <div class="difficulty" role="group" aria-label="Schwierigkeitsgrad">
         <button class="btn diff-btn active" type="button" data-diff="1">Zone 1 · Leicht</button>
         <button class="btn diff-btn" type="button" data-diff="2">Zone 2 · Mittel</button>
@@ -109,6 +140,7 @@
 
   <div id="touch-controls" class="hidden" aria-hidden="true">
     <button id="touch-left" class="touch-btn" type="button" aria-label="Nach links">◀</button>
+    <button id="touch-brake" class="touch-btn touch-brake" type="button" aria-label="Bremsen">BREMSE</button>
     <button id="touch-right" class="touch-btn" type="button" aria-label="Nach rechts">▶</button>
     <button id="touch-nitro" class="touch-btn touch-nitro" type="button" aria-label="Nitro-Boost">BOOST</button>
   </div>
