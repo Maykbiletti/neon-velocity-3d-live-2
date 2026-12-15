@@ -80,7 +80,6 @@ export class Obstacles {
     const bodyMat = new THREE.MeshPhysicalMaterial({
       color: bodyColor, metalness: 0.6, roughness: 0.35, clearcoat: 1.0, clearcoatRoughness: 0.15
     });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x0a0a16, metalness: 0.8, roughness: 0.3 });
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0x0c1226, metalness: 0.1, roughness: 0.05, transparent: true, opacity: 0.85
     });
@@ -107,7 +106,6 @@ export class Obstacles {
       tl.position.set(side, 0.72, 1.78);
       g.add(tl);
     }
-    this.tlMat = tlMat;
 
     const tireGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 14);
     tireGeo.rotateZ(Math.PI / 2);
@@ -125,6 +123,7 @@ export class Obstacles {
     return {
       kind: 'traffic',
       group: g,
+      tlMat,
       radius: 1.5,
       speedFactor,
       baseSpeedFactor: speedFactor,
