@@ -24,36 +24,72 @@ export class Obstacles {
     this.trafficSpeedMul = 1;
   }
 
+  // ---- Quadcopter-Drohne: Rumpf, 4 Arme, sichtbar drehende Rotoren, Sensor-Auge, Landekufen ----
   createDrone(lane, zone) {
     const g = new THREE.Group();
     const color = DRONE_COLORS[Math.min(Math.max(zone, 1), 3) - 1];
 
-    const body = new THREE.Mesh(
-      new THREE.SphereGeometry(0.5, 14, 14),
-      new THREE.MeshStandardMaterial({ color: 0x111122, metalness: 0.7, roughness: 0.35 })
-    );
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x181830, metalness: 0.7, roughness: 0.35 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x0b0b18, metalness: 0.6, roughness: 0.5 });
+
+    // Zentraler Rumpf (abgeflachte Box)
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.2, 0.54), darkMat);
     body.castShadow = true;
     g.add(body);
 
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.85, 0.09, 10, 24),
-      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 2 })
-    );
-    ring.rotation.x = Math.PI / 2;
-    g.add(ring);
-
+    // Sensor-Auge (leuchtender Kern) auf dem Rumpf
     const core = new THREE.Mesh(
-      new THREE.SphereGeometry(0.22, 10, 10),
-      new THREE.MeshBasicMaterial({ color })
+      new THREE.SphereGeometry(0.15, 12, 10),
+      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 2.4 })
     );
-    core.position.y = 0.25;
+    core.position.y = 0.15;
     g.add(core);
 
+    // Landekufen
+    const skidGeo = new THREE.BoxGeometry(0.34, 0.04, 0.08);
+    for (const sx of [-0.18, 0.18]) {
+      const skid = new THREE.Mesh(skidGeo, darkMat);
+      skid.position.set(sx, -0.14, 0);
+      g.add(skid);
+    }
+
+    // 4 Arme + Rotorblätter (X-Konfiguration, drehen sichtbar)
+    const armGeo = new THREE.BoxGeometry(1.55, 0.05, 0.09);
+    const bladeGeo = new THREE.BoxGeometry(0.85, 0.015, 0.14);
+    const bladeMat = new THREE.MeshStandardMaterial({ color: 0x1c1c30, metalness: 0.5, roughness: 0.6 });
+    const hubGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.09, 8);
+    const hubMat = new THREE.MeshStandardMaterial({ color: 0x2c2c48, metalness: 0.8, roughness: 0.3 });
+    const rotors = [];
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + Math.PI / 4;
+      const dx = Math.cos(a) * 0.75;
+      const dz = Math.sin(a) * 0.75;
+      const arm = new THREE.Mesh(armGeo, frameMat);
+      arm.position.set(dx, 0, dz);
+      arm.rotation.y = -a;
+      g.add(arm);
+
+      const rotor = new THREE.Group();
+      rotor.position.set(Math.cos(a) * 1.35, 0.07, Math.sin(a) * 1.35);
+      const blade1 = new THREE.Mesh(bladeGeo, bladeMat);
+      rotor.add(blade1);
+      const blade2 = new THREE.Mesh(bladeGeo, bladeMat);
+      blade2.rotation.y = Math.PI / 2;
+      rotor.add(blade2);
+      g.add(rotor);
+      rotors.push(rotor);
+
+      const hub = new THREE.Mesh(hubGeo, hubMat);
+      hub.position.set(Math.cos(a) * 1.35, 0.05, Math.sin(a) * 1.35);
+      g.add(hub);
+    }
+
+    // Warnlicht unten (blinkt)
     const blink = new THREE.Mesh(
-      new THREE.SphereGeometry(0.12, 8, 8),
+      new THREE.SphereGeometry(0.1, 8, 8),
       new THREE.MeshBasicMaterial({ color: 0xff3b2f })
     );
-    blink.position.y = -0.6;
+    blink.position.y = -0.13;
     g.add(blink);
 
     g.position.set(lane, 1.1, -330);
@@ -63,12 +99,13 @@ export class Obstacles {
       kind: 'drone',
       group: g,
       blink,
+      rotors,
       vx: 0,
       passed: false,
       baseY: 1.1,
       phase: Math.random() * Math.PI * 2,
       bob: 0.35 + Math.random() * 0.3,
-      radius: 1.5
+      radius: 1.4
     };
   }
 
@@ -391,6 +428,7 @@ export class Obstacles {
           if (it.group.position.x < -6.2) it.vx = Math.abs(it.vx);
         }
         it.group.rotation.y += delta * 1.5;
+        if (it.rotors) for (const r of it.rotors) r.rotation.y += delta * 42;
         it.blink.material.color.setHex(Math.sin(this.t * 6) > 0 ? 0xff3b2f : 0x220000);
 
         if (!it.passed && it.group.position.z > 0.6) {
@@ -407,6 +445,7 @@ export class Obstacles {
         }
         it.group.position.y = it.baseY + Math.sin(this.t * 2.6 + it.phase) * 0.3;
         it.group.rotation.y += delta * 2.2;
+        if (it.rotors) for (const r of it.rotors) r.rotation.y += delta * 42;
         it.blink.material.color.setHex(Math.sin(this.t * 6) > 0 ? 0xff3b2f : 0x220000);
 
         if (!it.passed && it.group.position.z > 0.8) {
