@@ -2,8 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const WORLD_LENGTH = 2200;
 
@@ -21,7 +20,7 @@ const DAY_COLORS = {
   sunIntensity: 2.4,
   fog: new THREE.Color(0x9fc4e8),
   fogDensity: 0.0011,
-  bloom: 0.28,
+  bloom: 0.22,
   exposure: 1.35
 };
 
@@ -29,6 +28,7 @@ const BUILDING_COLORS = [0x14112e, 0x1b1540, 0x101530];
 const WINDOW_COLORS = [0x9fe8ff, 0xffc9ee, 0xffe9a8, 0xc9b8ff, 0xa4ffb8];
 const SIGN_TEXTS = ['NEON', 'VELOCITY', 'CYBER', 'NIGHT', 'CLUB 77', 'VOLT', 'KAIJU', 'ZONE'];
 
+// Große, helle Fensterfassade: 8x20 Fenster pro Kachel, 72% beleuchtet
 function makeWindowTexture() {
   const c = document.createElement('canvas');
   c.width = 128;
@@ -56,6 +56,7 @@ function makeWindowTexture() {
   return tex;
 }
 
+// Dunklere Büro-Fassade: nur 22% beleuchtete Fenster, mehr Abwechslung
 function makeWindowTextureDark() {
   const c = document.createElement('canvas');
   c.width = 128;
@@ -127,6 +128,45 @@ function makeSkyTexture(isDay) {
   return new THREE.CanvasTexture(c);
 }
 
+// Ferne Skyline-Ebene: eine Textur, ein Draw Call, scrollt mit der Welt (Tiefe)
+function makeFarSkylineTexture() {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 256;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 1024, 256);
+  let x = 0;
+  while (x < 1024) {
+    const w = 36 + Math.random() * 60;
+    const h = 60 + Math.random() * 190;
+    const y0 = 256 - h;
+    g.fillStyle = 'rgba(8, 8, 26, 0.92)';
+    g.fillRect(x, y0, w, h);
+    for (let wy = y0 + 10; wy < 246; wy += 14) {
+      for (let wx = x + 6; wx < x + w - 6; wx += 12) {
+        if (Math.random() < 0.18) {
+          const cols = ['#9fe8ff', '#ffd27a', '#ffb3e6', '#a4ffb8'];
+          g.fillStyle = cols[(Math.random() * cols.length) | 0];
+          g.globalAlpha = 0.25 + Math.random() * 0.5;
+          g.fillRect(wx, wy, 4, 6);
+          g.globalAlpha = 1;
+        }
+      }
+    }
+    if (Math.random() < 0.4) {
+      g.fillStyle = 'rgba(8, 8, 26, 0.92)';
+      g.fillRect(x + w * 0.3, y0 - 14, 2, 14);
+    }
+    x += w + 6 + Math.random() * 20;
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 2;
+  return tex;
+}
+
+// Prozedurale Nacht-/Tag-Environment-Map: Stadt-Silhouette + beleuchtete Fenster + nasse Straße
 function makeCityEnvTexture(isDay) {
   const c = document.createElement('canvas');
   c.width = 1024;
@@ -147,6 +187,7 @@ function makeCityEnvTexture(isDay) {
   g.fillStyle = grad;
   g.fillRect(0, 0, 1024, 512);
 
+  // Skyline-Band mit Fenstern
   const horizon = 330;
   for (let x = 0; x < 1024; x += 26) {
     const h = 30 + Math.random() * 150;
@@ -167,6 +208,7 @@ function makeCityEnvTexture(isDay) {
     }
   }
 
+  // Boden: dunkle, nasse Straße mit Neon-Reflexen
   const gg = g.createLinearGradient(0, horizon, 0, 512);
   gg.addColorStop(0, isDay ? '#3a4250' : '#050308');
   gg.addColorStop(1, isDay ? '#2a3038' : '#020104');
@@ -187,9 +229,10 @@ export class GameScene {
   constructor(canvas) {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: false,
       powerPreference: 'high-performance'
     });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
@@ -204,6 +247,7 @@ export class GameScene {
     this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 900);
     this.camera.position.set(0, 5.2, 10);
 
+    // Environment: prozedurale Neon-Stadt statt Studio-Raum – Lack und Asphalt reflektieren die Stadt
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const nightTex = makeCityEnvTexture(false);
     nightTex.mapping = THREE.EquirectangularReflectionMapping;
@@ -214,17 +258,21 @@ export class GameScene {
     pmrem.dispose();
     this.scene.environment = this.envNight;
 
-    this.composer = new EffectComposer(this.renderer);
+    // HDR-Renderkette: HalfFloat-Target erhält Werte > 1.0 für selektiven Bloom.
+    // Bloom-Threshold 1.05 => nur echte Emissives glühen, keine hellen Flächen.
+    const hdrTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
+      type: THREE.HalfFloatType,
+      samples: this.renderer.capabilities.isWebGL2 ? 4 : 0
+    });
+    this.composer = new EffectComposer(this.renderer, hdrTarget);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.85, 0.55, 0.12
+      0.6, 0.35, 1.05
     );
     this.composer.addPass(this.bloom);
-
-    this.fxaa = new ShaderPass(FXAAShader);
-    this.fxaa.material.uniforms['resolution'].value.set(1 / window.innerWidth, 1 / window.innerHeight);
-    this.composer.addPass(this.fxaa);
+    // OutputPass: Tonemapping + sRGB auf dem HDR-Buffer (ACES, statt flauem Ungetontem)
+    this.composer.addPass(new OutputPass());
 
     this.zone = 1;
 
@@ -242,6 +290,11 @@ export class GameScene {
     this.sun.shadow.camera.far = 220;
     this.scene.add(this.sun);
 
+    // Rim-Licht: trennt das Auto vom Hintergrund (Backlight von hinten-oben)
+    this.rim = new THREE.DirectionalLight(0x00f0ff, 1.5);
+    this.rim.position.set(0, 3.5, 13);
+    this.scene.add(this.rim);
+
     this.accentLights = [];
     for (let i = 0; i < 2; i++) {
       const light = new THREE.PointLight(0x00f0ff, ZONE_THEMES[1].intensity, 140, 2);
@@ -256,6 +309,22 @@ export class GameScene {
     this.stars = this.createStars();
     this.lamps = new StreetLamps(this.scene);
 
+    // Ferne Skyline-Ebene: Tiefe für den Korridor (1 Draw Call)
+    this.farSky = new THREE.Mesh(
+      new THREE.PlaneGeometry(480, 230),
+      new THREE.MeshBasicMaterial({
+        map: makeFarSkylineTexture(),
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+        toneMapped: false
+      })
+    );
+    this.farSky.position.set(0, 115, -440);
+    this.farSky.frustumCulled = false;
+    this.scene.add(this.farSky);
+
+    // Himmelskuppel für den Tag/Nacht-Zyklus
     const domeGeo = new THREE.SphereGeometry(680, 24, 16);
     this.nightDome = new THREE.Mesh(domeGeo, new THREE.MeshBasicMaterial({
       map: makeSkyTexture(false),
@@ -323,9 +392,6 @@ export class GameScene {
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
     this.bloom.setSize(w, h);
-    if (this.fxaa && this.fxaa.material) {
-      this.fxaa.material.uniforms['resolution'].value.set(1 / w, 1 / h);
-    }
   }
 
   setZone(zone) {
@@ -386,6 +452,7 @@ export class GameScene {
     this.camera.position.z += (tz - this.camera.position.z) * k;
     this.camera.lookAt(car.group.position.x * 0.6, 1.4, -14);
 
+    // Tag/Nacht-Übergang (sanft)
     this.dayFactor += ((this.dayTarget ? 1 : 0) - this.dayFactor) * Math.min(1, delta * 1.5);
     const df = this.dayFactor;
     this.ambient.color.copy(this._ambNight).lerp(DAY_COLORS.ambient, df);
@@ -394,7 +461,7 @@ export class GameScene {
     this.sun.intensity = 1.2 + (DAY_COLORS.sunIntensity - 1.2) * df;
     this.scene.fog.color.copy(this._fogNight).lerp(DAY_COLORS.fog, df);
     this.scene.fog.density = 0.0018 + (DAY_COLORS.fogDensity - 0.0018) * df;
-    this.bloom.strength = 0.85 + (DAY_COLORS.bloom - 0.85) * df;
+    this.bloom.strength = 0.6 + (DAY_COLORS.bloom - 0.6) * df;
     this.renderer.toneMappingExposure = 1.2 + (DAY_COLORS.exposure - 1.2) * df;
     this.scene.environment = df > 0.5 ? this.envDay : this.envNight;
     this.dayDome.material.opacity = df;
@@ -403,11 +470,20 @@ export class GameScene {
       light.intensity = (light.nightIntensity || 18) + (3 - (light.nightIntensity || 18)) * df;
     }
 
+    // Rim-Licht folgt dem Auto, dimmt bei Tag
+    this.rim.position.x = car.group.position.x * 0.7;
+    this.rim.intensity = 1.5 * (1 - df * 0.8);
+    this.rim.color.setHex(df > 0.5 ? 0xbfd8ff : 0x00f0ff);
+
     const move = Math.max(car.speed, 0) * delta;
     for (const light of this.accentLights) {
       light.position.z += move;
       if (light.position.z > 40) light.position.z -= WORLD_LENGTH;
     }
+
+    // Ferne Skyline scrollt mit der Welt, wird tagsüber etwas blasser
+    this.farSky.material.map.offset.x += move / 480;
+    this.farSky.material.opacity = 0.85 - df * 0.2;
 
     this.stars.position.z += move * 0.25;
     if (this.stars.position.z > 40) this.stars.position.z -= WORLD_LENGTH;
@@ -445,6 +521,7 @@ class Skyline {
     const accent = WINDOW_COLORS[seed % WINDOW_COLORS.length];
     const stepped = seed % 4 === 0;
 
+    // Fassaden-Varianten: helle und dunkle Bürotürme im Wechsel
     const useDark = seed % 3 === 0;
     const tex = useDark ? makeWindowTextureDark() : makeWindowTexture();
     tex.repeat.set(Math.max(1, Math.round(w / 16)), Math.max(1, Math.round(h / 24)));
@@ -466,6 +543,7 @@ class Skyline {
     body.receiveShadow = true;
     group.add(body);
 
+    // Neon-Eckleisten an allen vier Kanten
     const stripMat = new THREE.MeshStandardMaterial({
       color: 0x050510,
       emissive: accent,
@@ -482,6 +560,7 @@ class Skyline {
       }
     }
 
+    // Abgesetzter Turmaufsatz (bricht die Kasten-Silhouette)
     const th = h * 0.32;
     const topBase = 1.8;
     const ttex = makeWindowTexture();
@@ -503,6 +582,7 @@ class Skyline {
 
     const roofY = stepped ? h + th : h;
 
+    // Dachaufbauten: Wassertank, Klimaanlage, Dachschild, Antenne mit Blinklicht
     const tank = new THREE.Mesh(
       new THREE.CylinderGeometry(1.1 + (seed % 3) * 0.4, 1.1 + (seed % 3) * 0.4, 1.6, 10),
       new THREE.MeshStandardMaterial({ color: 0x151229, metalness: 0.6, roughness: 0.5 })
@@ -524,6 +604,7 @@ class Skyline {
     roofSign.position.set(0, roofY + 0.5, side > 0 ? d / 2 - 0.3 : -(d / 2 - 0.3));
     group.add(roofSign);
 
+    // Leuchtband unter dem Dach (jedes zweite Gebäude)
     let band = null;
     if (seed % 2 === 0) {
       band = new THREE.Mesh(
@@ -548,6 +629,7 @@ class Skyline {
     beacon.position.set(-w * 0.1, roofY + 3.1, 0);
     group.add(beacon);
 
+    // Hologramm-Werbeschild (jedes dritte Gebäude)
     let holo = null;
     if (seed % 3 === 0) {
       const signTex = this.signTexs[seed % this.signTexs.length];
@@ -560,6 +642,7 @@ class Skyline {
       group.add(holo);
     }
 
+    // Beleuchteter Erdgeschoss-Eingang
     const entrance = new THREE.Mesh(
       new THREE.PlaneGeometry(3.4, 4.2),
       new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.8, toneMapped: false })
@@ -569,6 +652,7 @@ class Skyline {
     group.add(entrance);
 
     group.position.set(side * (30 + ((seed * 17) % 40)), 0, z);
+    // Einige Türme leicht drehen, damit die Skyline nicht perfekt ausgerichtet wirkt
     if (seed % 5 === 0) group.rotation.y = (Math.random() - 0.5) * 0.5;
     this.scene.add(group);
 
@@ -651,6 +735,7 @@ class Skyline {
   }
 }
 
+// Straßenlaternen: instanzierte Masten + echte Punktlichter, die mit der Welt mitwandern
 class StreetLamps {
   constructor(scene) {
     this.scene = scene;
