@@ -25,7 +25,7 @@ function saveHighscore(v) {
   try {
     localStorage.setItem(HIGHSCORE_KEY, String(Math.floor(v)));
   } catch (err) {
-    /* Storage nicht verfügbar – ignorieren */
+    /* Storage nicht verfuegbar – ignorieren */
   }
 }
 
@@ -117,7 +117,7 @@ function boot() {
   } catch (err) {
     const panel = document.querySelector('#menu .panel');
     if (panel) {
-      panel.innerHTML = '<h2>WebGL nicht verfügbar</h2><p class="tagline">NEON VELOCITY 3D benötigt einen Browser mit WebGL-Unterstützung.</p>';
+      panel.innerHTML = '<h2>WebGL nicht verfuegbar</h2><p class="tagline">NEON VELOCITY 3D benoetigt einen Browser mit WebGL-Unterstuetzung.</p>';
     }
     $('menu').classList.remove('hidden');
     hud.el.hud.classList.add('hidden');
@@ -144,11 +144,12 @@ function boot() {
   let currentZone = 1;
   let shield = false;
   let magnetTimer = 0;
+  let isDay = false;
 
   hud.setHighscore(highscore);
   hud.renderScores(loadScores(), 'menu');
 
-  // ---------- Menü-Buttons ----------
+  // ---------- Menue-Buttons ----------
   $('btn-start').addEventListener('click', () => startGame());
 
   document.querySelectorAll('.diff-btn').forEach((btn) => {
@@ -235,7 +236,10 @@ function boot() {
     currentZone = 1;
     shield = false;
     magnetTimer = 0;
+    isDay = false;
     car.setShield(false);
+    scene3d.setDayNight(false);
+    track.setDay(false);
     hud.badge('shield', false);
     hud.badge('magnet', false);
   }
@@ -293,10 +297,20 @@ function boot() {
       audio.zone();
     }
 
+    // Tag/Nacht: alle 2200 m wechselt die Tageszeit
+    const day = Math.floor(distance / 2200) % 2 === 1;
+    if (day !== isDay) {
+      isDay = day;
+      scene3d.setDayNight(isDay);
+      track.setDay(isDay);
+      hud.fx(isDay ? 'TAGESLICHT' : 'NACHTEINBRUCH', 'good');
+      audio.zone();
+    }
+
     car.update(delta, input, zone, difficulty);
     const boosting = car.boosting;
 
-    const { nearMisses } = obstacles.update(delta, car, zone, difficulty, car.speed, magnetTimer > 0);
+    const { nearMisses } = obstacles.update(delta, car, zone, difficulty, car.speed, magnetTimer > 0, isDay);
 
     if (nearMisses > 0) {
       combo += nearMisses;
@@ -305,11 +319,18 @@ function boot() {
       scene3d.addShake(0.22);
     }
 
-    const { hit, shieldBreak, collected, gotShield, gotMagnet } = obstacles.checkCollisions(car, { shield });
+    const { hit, shieldBreak, collected, gotShield, gotMagnet, slick } = obstacles.checkCollisions(car, { shield });
 
     if (hit) {
       gameOver();
       return;
+    }
+
+    if (slick) {
+      car.slippery = 1.5;
+      hud.fx('RUTSCHIG!', 'bad');
+      audio.slick();
+      scene3d.addShake(0.3);
     }
 
     if (shieldBreak) {

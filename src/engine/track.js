@@ -30,6 +30,7 @@ export class Track {
     this.total = this.segmentLength * this.count;
     this.roadHalf = 9;
     this.currentZone = 1;
+    this.day = false;
 
     // Reflektierende Fahrbahn mit Asphalt-Textur
     this.roadMat = new THREE.MeshStandardMaterial({
@@ -129,10 +130,12 @@ export class Track {
       }
     }
 
-    // Pulsierende Randstreifen und Baken
+    // Pulsierende Randstreifen und Baken (bei Tag gedimmt)
+    const dayK = this.day ? 0.3 : 1;
     const pulse = 1.6 + Math.sin(performance.now() * 0.006) * 0.4;
-    this.edgeMat.emissiveIntensity = pulse;
-    this.bakeMat.emissiveIntensity = 1.1 + Math.sin(performance.now() * 0.009) * 0.5;
+    this.edgeMat.emissiveIntensity = pulse * dayK;
+    this.bakeMat.emissiveIntensity = (1.1 + Math.sin(performance.now() * 0.009) * 0.5) * dayK;
+    this.markerMat.emissiveIntensity = 0.9 * dayK;
 
     if (zone !== this.currentZone) this.setZone(zone);
   }
@@ -142,5 +145,9 @@ export class Track {
     const c = ZONE_EDGE[zone];
     this.edgeMat.color.setHex(c);
     this.edgeMat.emissive.setHex(c);
+  }
+
+  setDay(v) {
+    this.day = !!v;
   }
 }

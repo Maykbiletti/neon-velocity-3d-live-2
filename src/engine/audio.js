@@ -21,7 +21,7 @@ export class AudioEngine {
     this.master.gain.value = this.muted ? 0 : 0.7;
     this.master.connect(this.ctx.destination);
 
-    // Drehzahlabhängiger Motor (Sägezahn + Sub-Oszillator durch Tiefpass)
+    // Drehzahlabhaengiger Motor (Saegezahn + Sub-Oszillator durch Tiefpass)
     this.motor = { osc: null, sub: null, filter: null, gain: null };
     const m = this.motor;
     m.gain = this.ctx.createGain();
@@ -43,7 +43,7 @@ export class AudioEngine {
     m.osc.start();
     m.sub.start();
 
-    // Boost-Whoosh (gelooptes Rauschen durch Bandpass)
+    // Boost-Whoosh (geloopter Rausch-Puffer durch Bandpass)
     this.noiseBuffer = this.makeNoise(2);
     this.boost = { src: null, filter: null, gain: null };
     const b = this.boost;
@@ -224,6 +224,25 @@ export class AudioEngine {
     g.connect(this.master);
     osc.start(t);
     osc.stop(t + 0.45);
+  }
+
+  slick() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(600, t);
+    filt.frequency.exponentialRampToValueAtTime(90, t + 0.3);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.22, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    src.connect(filt);
+    filt.connect(g);
+    g.connect(this.master);
+    src.start(t);
+    src.stop(t + 0.4);
   }
 
   toggleMute() {
