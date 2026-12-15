@@ -2,7 +2,8 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#06030f">
   <title>NEON VELOCITY 3D</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -36,36 +37,57 @@
         <span class="hud-label">DISTANZ</span>
         <span class="hud-value"><span id="hud-distance">0</span> <span class="hud-unit">m</span></span>
       </div>
-      <div class="hud-block">
+      <div class="hud-block hud-optional">
         <span class="hud-label">KOMBO</span>
         <span id="hud-combo" class="hud-value">x1.0</span>
       </div>
-      <div class="hud-block">
+      <div class="hud-block hud-optional">
         <span class="hud-label">ZONE</span>
         <span id="hud-zone" class="hud-value">1</span>
       </div>
-      <div class="hud-block">
+      <div class="hud-block hud-optional">
         <span class="hud-label">FPS</span>
         <span id="hud-fps" class="hud-value">60</span>
       </div>
+      <div class="hud-block hud-quality-wrap">
+        <span class="hud-label">GRAFIK</span>
+        <span id="hud-quality" class="hud-value hud-quality">Hoch</span>
+      </div>
     </div>
+
     <div class="hud-badges">
       <span id="hud-shield" class="hud-badge">SCHILD</span>
       <span id="hud-magnet" class="hud-badge">MAGNET <span id="hud-magnet-time">0</span>s</span>
     </div>
+
+    <div class="hud-actions">
+      <button id="btn-pause" class="btn-icon btn-pause" type="button" aria-label="Pause">II</button>
+      <button id="btn-mute" class="btn-icon" type="button" aria-label="Ton an/aus">♪</button>
+    </div>
+
     <div class="hud-boost">
       <span class="hud-label">NITRO</span>
-      <div class="boost-bar" role="progressbar" aria-label="Nitro-Energie" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+      <div id="boost-bar" class="boost-bar" role="progressbar" aria-label="Nitro-Energie" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
         <div id="boost-fill" class="boost-fill"></div>
       </div>
     </div>
-    <button id="btn-mute" class="btn-icon" type="button" aria-label="Ton an/aus">♪</button>
   </div>
 
   <div id="menu" class="overlay">
-    <div class="panel">
+    <div class="panel menu-panel">
       <h1>NEON <span>VELOCITY</span> 3D</h1>
-      <p class="tagline">Rase durch die Neon-Stadt der Nacht. Weiche Drohnen knapp aus, sammle Energie, drifte durch die Zonen – Near Misses füllen deine Kombo.</p>
+      <p class="tagline">Rase durch die Neon-Stadt. Weiche dem Verkehr aus, nimm die Kurven sauber, drifte durch die Zonen – Near Misses füllen deine Kombo.</p>
+
+      <div class="garage">
+        <div class="garage-preview">
+          <div id="garage-hint" class="garage-hint">Vorschau: ziehen zum Drehen</div>
+        </div>
+        <div class="garage-info">
+          <h3 id="car-name">Phantom GT</h3>
+          <p id="car-desc" class="car-desc">Ausgewogener Sportwagen</p>
+          <dl id="car-specs" class="spec-list"></dl>
+        </div>
+      </div>
 
       <div class="menu-section">
         <h3>FAHRZEUG</h3>
@@ -89,25 +111,54 @@
       </div>
 
       <div class="menu-section">
-        <h3>TAGESZEIT</h3>
+        <h3>TAGESZEIT UND WETTER</h3>
         <div class="select-row" role="group" aria-label="Tageszeit wählen">
-          <button class="btn mode-btn active" type="button" data-mode="auto">Auto</button>
+          <button class="btn mode-btn" type="button" data-mode="cycle">Wechsel</button>
           <button class="btn mode-btn" type="button" data-mode="day">Tag</button>
-          <button class="btn mode-btn" type="button" data-mode="night">Nacht</button>
+          <button class="btn mode-btn active" type="button" data-mode="night">Nacht</button>
+        </div>
+        <div class="select-row weather-row" role="group" aria-label="Wetter wählen">
+          <button class="btn weather-btn" type="button" data-weather="sun">Sonne</button>
+          <button class="btn weather-btn active" type="button" data-weather="rain">Regen</button>
+          <button class="btn weather-btn" type="button" data-weather="fog">Nebel</button>
         </div>
       </div>
 
-      <div class="difficulty" role="group" aria-label="Schwierigkeitsgrad">
-        <button class="btn diff-btn active" type="button" data-diff="1">Zone 1 · Leicht</button>
-        <button class="btn diff-btn" type="button" data-diff="2">Zone 2 · Mittel</button>
-        <button class="btn diff-btn" type="button" data-diff="3">Zone 3 · Extrem</button>
+      <div class="menu-section">
+        <h3>STRECKE</h3>
+        <div class="select-row" role="group" aria-label="Schwierigkeitsgrad">
+          <button class="btn diff-btn active" type="button" data-diff="1">Zone 1 · Leicht</button>
+          <button class="btn diff-btn" type="button" data-diff="2">Zone 2 · Mittel</button>
+          <button class="btn diff-btn" type="button" data-diff="3">Zone 3 · Extrem</button>
+        </div>
       </div>
+
+      <div class="menu-section">
+        <h3>GRAFIK</h3>
+        <div class="select-row" role="group" aria-label="Grafikqualität">
+          <button class="btn quality-btn" type="button" data-quality="auto">Automatisch</button>
+          <button class="btn quality-btn" type="button" data-quality="0">Sparsam</button>
+          <button class="btn quality-btn" type="button" data-quality="1">Niedrig</button>
+          <button class="btn quality-btn" type="button" data-quality="2">Mittel</button>
+          <button class="btn quality-btn" type="button" data-quality="3">Hoch</button>
+        </div>
+      </div>
+
+      <div class="menu-section tilt-section">
+        <h3>NEIGUNGSSTEUERUNG</h3>
+        <div class="select-row" role="group" aria-label="Neigungssteuerung">
+          <button class="btn tilt-btn" type="button" data-tilt="0">Aus</button>
+          <button class="btn tilt-btn" type="button" data-tilt="1">An</button>
+        </div>
+      </div>
+
       <button id="btn-start" class="btn btn-primary" type="button">STARTEN</button>
+
       <div class="scoreboard">
         <h3>BESTENLISTE</h3>
         <ol id="menu-scores" class="score-list"></ol>
       </div>
-      <p class="controls"><kbd>WASD</kbd> / <kbd>Pfeiltasten</kbd> · <kbd>Leertaste</kbd> Nitro · <kbd>S</kbd> Bremse · <kbd>P</kbd> Pause</p>
+      <p class="controls"><kbd>WASD</kbd> / <kbd>Pfeiltasten</kbd> · <kbd>Leertaste</kbd> Nitro · <kbd>S</kbd> Bremse · <kbd>P</kbd> Pause · <kbd>C</kbd> Kamera</p>
       <p class="highscore">Highscore: <span id="menu-highscore">0</span></p>
     </div>
   </div>
@@ -139,10 +190,14 @@
   </div>
 
   <div id="touch-controls" class="hidden" aria-hidden="true">
-    <button id="touch-left" class="touch-btn" type="button" aria-label="Nach links">◀</button>
-    <button id="touch-brake" class="touch-btn touch-brake" type="button" aria-label="Bremsen">BREMSE</button>
-    <button id="touch-right" class="touch-btn" type="button" aria-label="Nach rechts">▶</button>
-    <button id="touch-nitro" class="touch-btn touch-nitro" type="button" aria-label="Nitro-Boost">BOOST</button>
+    <div class="touch-cluster touch-left-cluster">
+      <button id="touch-left" class="touch-btn" type="button" aria-label="Nach links">◀</button>
+      <button id="touch-right" class="touch-btn" type="button" aria-label="Nach rechts">▶</button>
+    </div>
+    <div class="touch-cluster touch-center-cluster">
+      <button id="touch-brake" class="touch-btn touch-brake" type="button" aria-label="Bremsen">BREMSE</button>
+      <button id="touch-nitro" class="touch-btn touch-nitro" type="button" aria-label="Nitro-Boost">BOOST</button>
+    </div>
   </div>
 
   <script type="module" src="src/main.js"></script>

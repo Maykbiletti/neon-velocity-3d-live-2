@@ -1,33 +1,42 @@
+// HUD- und Menue-Anbindung: nur Darstellung, keine Spiellogik.
+// Alle Elemente werden ueber IDs aus index.html angesprochen.
+
 export class HUD {
   constructor() {
+    const $ = (id) => document.getElementById(id);
     this.el = {
-      hud: document.getElementById('hud'),
-      speed: document.getElementById('hud-speed'),
-      distance: document.getElementById('hud-distance'),
-      combo: document.getElementById('hud-combo'),
-      fps: document.getElementById('hud-fps'),
-      zone: document.getElementById('hud-zone'),
-      boostFill: document.getElementById('boost-fill'),
-      menu: document.getElementById('menu'),
-      pause: document.getElementById('pause'),
-      gameover: document.getElementById('gameover'),
-      touch: document.getElementById('touch-controls'),
-      menuHighscore: document.getElementById('menu-highscore'),
-      menuScores: document.getElementById('menu-scores'),
-      goScores: document.getElementById('go-scores'),
-      goRank: document.getElementById('go-rank'),
-      goDistance: document.getElementById('go-distance'),
-      goHighscore: document.getElementById('go-highscore'),
-      goMaxspeed: document.getElementById('go-maxspeed'),
-      goPickups: document.getElementById('go-pickups'),
-      shieldBadge: document.getElementById('hud-shield'),
-      magnetBadge: document.getElementById('hud-magnet'),
-      magnetTime: document.getElementById('hud-magnet-time'),
-      flash: document.getElementById('flash'),
-      fxText: document.getElementById('fx-text'),
-      zoneBanner: document.getElementById('zone-banner')
+      hud: $('hud'),
+      speed: $('hud-speed'),
+      distance: $('hud-distance'),
+      combo: $('hud-combo'),
+      fps: $('hud-fps'),
+      zone: $('hud-zone'),
+      boostFill: $('boost-fill'),
+      boostBar: $('boost-bar'),
+      quality: $('hud-quality'),
+      menu: $('menu'),
+      pause: $('pause'),
+      gameover: $('gameover'),
+      touch: $('touch-controls'),
+      menuHighscore: $('menu-highscore'),
+      menuScores: $('menu-scores'),
+      goScores: $('go-scores'),
+      goRank: $('go-rank'),
+      goDistance: $('go-distance'),
+      goHighscore: $('go-highscore'),
+      goMaxspeed: $('go-maxspeed'),
+      goPickups: $('go-pickups'),
+      shieldBadge: $('hud-shield'),
+      magnetBadge: $('hud-magnet'),
+      magnetTime: $('hud-magnet-time'),
+      flash: $('flash'),
+      fxText: $('fx-text'),
+      zoneBanner: $('zone-banner'),
+      btnPause: $('btn-pause'),
+      btnMute: $('btn-mute'),
+      btnTilt: $('btn-tilt'),
+      btnView: $('btn-view')
     };
-
     this.isTouch = window.matchMedia('(pointer: coarse)').matches;
     this.frame = 0;
     this.lastFpsTime = performance.now();
@@ -39,11 +48,12 @@ export class HUD {
     this.el.menu.classList.toggle('hidden', state !== 'menu');
     this.el.pause.classList.toggle('hidden', state !== 'paused');
     this.el.gameover.classList.toggle('hidden', state !== 'gameover');
-    if (this.isTouch) this.el.touch.classList.toggle('hidden', state !== 'playing');
+    if (this.el.touch) this.el.touch.classList.toggle('hidden', !(this.isTouch && state === 'playing'));
+    document.body.classList.toggle('playing', state === 'playing');
   }
 
   setHighscore(v) {
-    this.el.menuHighscore.textContent = Math.floor(v).toLocaleString('de-DE');
+    if (this.el.menuHighscore) this.el.menuHighscore.textContent = Math.floor(v).toLocaleString('de-DE');
   }
 
   renderScores(scores, target) {
@@ -95,8 +105,7 @@ export class HUD {
   flash(kind) {
     const el = this.el.flash;
     if (!el) return;
-    el.className = kind ? kind : '';
-    // Animation neu starten
+    el.className = kind || '';
     void el.offsetWidth;
     el.classList.add('show');
     clearTimeout(this._flashTimer);
@@ -111,40 +120,44 @@ export class HUD {
       this.frame = 0;
       this.lastFpsTime = now;
     }
-    this.el.fps.textContent = this.fpsValue;
+    if (this.el.fps) this.el.fps.textContent = this.fpsValue;
   }
 
-  update({ speedKmh, distance, boost, combo, multiplier, zone, magnetTime }) {
-    this.el.speed.textContent = Math.round(speedKmh);
-    this.el.distance.textContent = Math.floor(distance).toLocaleString('de-DE');
-    this.el.combo.textContent = 'x' + multiplier.toFixed(1);
-    this.el.combo.classList.toggle('combo-hot', combo >= 5);
-    this.el.boostFill.style.width = Math.max(0, Math.min(100, boost)) + '%';
-    this.el.zone.textContent = 'Zone ' + zone;
+  update({ speedKmh, distance, boost, combo, multiplier, zone, magnetTime, gear, quality }) {
+    if (this.el.speed) this.el.speed.textContent = Math.round(speedKmh);
+    if (this.el.distance) this.el.distance.textContent = Math.floor(distance).toLocaleString('de-DE');
+    if (this.el.combo) {
+      this.el.combo.textContent = 'x' + multiplier.toFixed(1);
+      this.el.combo.classList.toggle('combo-hot', combo >= 5);
+    }
+    if (this.el.boostFill) this.el.boostFill.style.width = Math.max(0, Math.min(100, boost)) + '%';
+    if (this.el.boostBar) this.el.boostBar.setAttribute('aria-valuenow', String(Math.round(boost)));
+    if (this.el.zone) this.el.zone.textContent = 'Zone ' + zone;
     if (magnetTime !== undefined && this.el.magnetTime) {
       this.el.magnetTime.textContent = Math.ceil(magnetTime);
     }
+    if (quality && this.el.quality) this.el.quality.textContent = quality;
     this.tickFps();
   }
 
   showGameOver(stats) {
-    this.el.goDistance.textContent = Math.floor(stats.distance).toLocaleString('de-DE');
-    this.el.goHighscore.textContent = Math.floor(stats.highscore).toLocaleString('de-DE');
-    this.el.goMaxspeed.textContent = Math.round(stats.maxSpeedKmh);
-    this.el.goPickups.textContent = stats.pickups;
-
+    if (this.el.goDistance) this.el.goDistance.textContent = Math.floor(stats.distance).toLocaleString('de-DE');
+    if (this.el.goHighscore) this.el.goHighscore.textContent = Math.floor(stats.highscore).toLocaleString('de-DE');
+    if (this.el.goMaxspeed) this.el.goMaxspeed.textContent = Math.round(stats.maxSpeedKmh);
+    if (this.el.goPickups) this.el.goPickups.textContent = stats.pickups;
     const rankEl = this.el.goRank;
-    if (stats.record) {
-      rankEl.textContent = '★ NEUER REKORD ★';
-      rankEl.className = 'go-rank record';
-    } else if (typeof stats.rank === 'number' && stats.rank >= 0) {
-      rankEl.textContent = 'RANG #' + (stats.rank + 1) + ' DER BESTENLISTE';
-      rankEl.className = 'go-rank';
-    } else {
-      rankEl.textContent = '';
-      rankEl.className = 'go-rank';
+    if (rankEl) {
+      if (stats.record) {
+        rankEl.textContent = '★ NEUER REKORD ★';
+        rankEl.className = 'go-rank record';
+      } else if (typeof stats.rank === 'number' && stats.rank >= 0) {
+        rankEl.textContent = 'RANG #' + (stats.rank + 1) + ' DER BESTENLISTE';
+        rankEl.className = 'go-rank';
+      } else {
+        rankEl.textContent = '';
+        rankEl.className = 'go-rank';
+      }
     }
-
     this.renderScores(stats.scores, 'go');
   }
 }

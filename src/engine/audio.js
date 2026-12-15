@@ -21,7 +21,7 @@ export class AudioEngine {
     this.master.gain.value = this.muted ? 0 : 0.7;
     this.master.connect(this.ctx.destination);
 
-    // Drehzahlabhaengiger Motor (Saegezahn + Sub-Oszillator durch Tiefpass)
+    // Drehzahlabhängiger Motor (Sägezahn + Sub-Oszillator durch Tiefpass)
     this.motor = { osc: null, sub: null, filter: null, gain: null };
     const m = this.motor;
     m.gain = this.ctx.createGain();
