@@ -599,7 +599,10 @@ kbd {
   height: 58px;
   background: rgba(255, 46, 196, 0.16);
   border-color: rgba(255, 46, 196, 0.6);
-  font-size: 0.72rem;
+  font-size: 0.62rem;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .touch-nitro:active { background: rgba(255, 46, 196, 0.4); }
@@ -609,7 +612,10 @@ kbd {
   height: 58px;
   background: rgba(255, 59, 47, 0.14);
   border-color: rgba(255, 59, 47, 0.6);
-  font-size: 0.62rem;
+  font-size: 0.56rem;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .touch-brake:active { background: rgba(255, 59, 47, 0.4); }
@@ -636,7 +642,10 @@ kbd {
   .btn { padding: 0.5rem 0.8rem; font-size: 0.7rem; }
   .select-row .btn { min-height: 36px; padding: 0.35rem 0.6rem; font-size: 0.62rem; }
   .touch-btn { width: 58px; height: 58px; font-size: 1rem; }
-  .touch-nitro, .touch-brake { width: 52px; height: 52px; }
+  /* Textknoepfe bleiben bei ihrer kleinen Schrift (Basisregeln), sonst laeuft
+     "BREMSE" aus dem Kreis heraus. */
+  .touch-nitro { width: 56px; height: 56px; font-size: 0.62rem; }
+  .touch-brake { width: 56px; height: 56px; font-size: 0.58rem; }
   .hud-badges { top: calc(3rem + var(--safe-top)); }
   .hud-boost { width: 54vw; }
 }
@@ -655,7 +664,8 @@ kbd {
   .hud-boost { bottom: calc(0.45rem + var(--safe-bottom)); width: 34vw; }
   #touch-controls { bottom: calc(0.4rem + var(--safe-bottom)); }
   .touch-btn { width: 60px; height: 60px; }
-  .touch-nitro, .touch-brake { width: 52px; height: 52px; }
+  .touch-nitro { width: 54px; height: 54px; font-size: 0.56rem; }
+  .touch-brake { width: 54px; height: 54px; font-size: 0.5rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
