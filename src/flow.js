@@ -37,7 +37,8 @@ export class GameFlow {
     this.clock = new THREE.Clock();
 
     this.state = 'menu';
-    this.difficulty = 1;
+    // Schwierigkeit kommt aus den gespeicherten Einstellungen, nicht mehr fix 1
+    this.difficulty = this.settings.difficulty || 1;
     this.distance = 0;
     this.combo = 0;
     this.pickups = 0;
@@ -196,10 +197,15 @@ export class GameFlow {
     this.time = 0;
     this.shield = false;
     this.magnetTimer = 0;
+    // Nach einem Neustart darf kein Rest der alten Bildzeit nachlaufen:
+    // vorher schluckte der Akkumulator beim Neustart bis zu eine Sekunde.
+    this.accumulator = 0;
     this.isDay = this.dayMode === 'day' ? true : this.dayMode === 'night' ? false : false;
     this.wet = WEATHER_WET[this.settings.weather] !== undefined ? WEATHER_WET[this.settings.weather] : 0.5;
     this.car.reset(40, 6.1);
     this.car.setShield(false);
+    // Schwierigkeitsstufe wirkt ab dem ersten Bild des Rennens
+    this.traffic.setDifficulty(this.difficulty);
     this.traffic.reset(this.car.s);
     this.obstacles.reset(this.car.s);
     this.hud.badge('shield', false);
