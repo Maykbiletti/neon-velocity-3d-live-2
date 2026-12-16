@@ -17,6 +17,14 @@ import { sampleRoad, DRIVE_MIN, DRIVE_MAX } from './road.js';
 
 const G = 9.81;
 const RHO = 1.225;
+const STEER_SMOOTH = 10;   // 1/s: Lenkeingabe erreicht den Vollausschlag in 0,1 s
+const GRIP_USE = 0.72;     // Anteil der Nennhaftung, den voller Einschlag anfordert
+
+// atanh(GRIP_USE)/B: Schlupfwinkel, bei dem der Reifen diesen Anteil uebertraegt.
+
+function slipFor(use, tireB) {
+  return Math.atanh(use) / tireB;
+}
 
 export class VehiclePhysics {
   constructor(spec) {
@@ -37,6 +45,7 @@ export class VehiclePhysics {
     this.vwz = 0;
     this.r = 0;
     this.steer = 0;
+    this.steerInput = 0;
     this.braking = false;
     this.handbrake = false;
     this.throttle = 0;
@@ -44,6 +53,7 @@ export class VehiclePhysics {
     this.boosting = false;
     this.slippery = 0;
     this.wall = false;
+    this.wallCooldown = 0;
     this.wheelSpin = 0;
     this.lockup = 0;
     this.impact = 0;
@@ -60,19 +70,24 @@ export class VehiclePhysics {
 
   get speedKmh() { return this.speed * 3.6; }
 
-  // Lenkwinkel: geschwindigkeitsabhaengig begrenzt (Ackermann) UND auf das
-  // Haftungslimit. Ohne die zweite Grenze verlangt ein 7-Grad-Einschlag bei
-  // 140 km/h rund 7 g Querbeschleunigung, die Reifen koennen 1,3 g – der Wagen
-  // faehrt dann dauerhaft am Limit und schwimmt (gemessen in der Gierrate).
+  // Lenkwinkel-Grenze. Die frueher verwendete Formel atan(L*a/v^2) unterstellt,
+  // dass die Querkraft allein aus dem Einschlag entsteht – dieses Reifenmodell
+  // braucht dafuer aber Schlupfwinkel an beiden Achsen (tanh-Kennlinie). Bei
+  // 250 km/h kam so nur etwa ein halbes Grad Einschlag heraus, der Wagen schob
+  // ueber die Vorderachse und lief in jeder Kurve nach aussen an die Wand.
+  // Richtig ist die Summe aus geometrischem Anteil und beiden Schlupfwinkeln:
+  //   delta = L * a / v^2 + alpha_vorn + alpha_hinten
+  // Der Einschlag fordert damit immer rund 72 % der verfuegbaren Haftung an –
+  // genug fuer jede Kurve, ohne dass voller Einschlag sofort am Limit klebt.
   maxSteerAt(speed) {
     const spec = this.spec;
     const v = Math.abs(speed);
-    const ackermann = spec.steerLock / (1 + Math.pow(v / 21, 1.5) * 1.35);
-    const grip = (spec.gripFront + spec.gripRear) * 0.5 * 0.85 * G;
-    const gripLimit = v < 2 ? spec.steerLock : Math.atan((spec.wheelbase * grip) / (v * v));
-    // Untergrenze bewusst klein (1,5 % des Einschlags): bei 180 km/h sind selbst
-    // 8 % des Volleinschlags rund 4,5 g und damit weit ueber der Reifenhaftung.
-    return Math.max(spec.steerLock * 0.015, Math.min(ackermann, gripLimit) * 1.35);
+    if (v < 3) return spec.steerLock;
+    const aNom = ((spec.gripFront + spec.gripRear) * 0.5) * (G + (spec.downforce * v * v) / spec.mass);
+    const aTarget = aNom * GRIP_USE;
+    const alpha = slipFor(GRIP_USE, spec.tireB);
+    const delta = (spec.wheelbase * aTarget) / (v * v) + 2 * alpha;
+    return Math.max(spec.steerLock * 0.05, Math.min(spec.steerLock, delta));
   }
 
   step(dt, input) {
@@ -98,7 +113,12 @@ export class VehiclePhysics {
     const vDen = Math.max(absV, 0.8);
 
     // ---------- Eingaben ----------
-    const steerTarget = ((input.left ? 1 : 0) - (input.right ? 1 : 0)) * this.maxSteerAt(absV);
+    // Tastatur liefert 0 oder 1. Deshalb baut sich die Lenkeingabe ueber rund
+    // 0,1 s auf und ab, statt zu springen.
+    const steerCmd = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+    const smoothStep = STEER_SMOOTH * dt;
+    this.steerInput += Math.max(-smoothStep, Math.min(smoothStep, steerCmd - this.steerInput));
+    const steerTarget = this.steerInput * this.maxSteerAt(absV);
     const steerRate = spec.steerRate * (1 - Math.min(0.5, absV / 90));
     const maxStep = steerRate * dt;
     this.steer += Math.max(-maxStep, Math.min(maxStep, steerTarget - this.steer));
@@ -265,6 +285,7 @@ export class VehiclePhysics {
 
     // ---------- Wandkontakt ----------
     this.wall = false;
+    if (this.wallCooldown > 0) this.wallCooldown = Math.max(0, this.wallCooldown - dt);
     const rMin = DRIVE_MIN + 0.75;
     const rMax = DRIVE_MAX - 0.75;
     if (this.lat < rMin) {
@@ -286,9 +307,15 @@ export class VehiclePhysics {
     const nx = dir * -cosH;
     const nz = dir * sinH;
     const vn = this.vwx * nx + this.vwz * nz;
-    this.wall = true;
+    // Kontakt nur einmal je halbe Sekunde melden. Vorher stand wall in jedem
+    // Simulationsschritt auf true, solange der Wagen an der Leitplanke schliff:
+    // 60-fache Kombo-Halbierung, 60-facher Knall und Dauer-Flash pro Sekunde.
+    if (this.wallCooldown <= 0) {
+      this.wall = true;
+      this.wallCooldown = 0.5;
+    }
     if (vn > 0) {
-      const bounce = 0.22;
+      const bounce = 0.28;
       this.vwx -= nx * vn * (1 + bounce);
       this.vwz -= nz * vn * (1 + bounce);
       if (vn > 2.2) {
@@ -298,13 +325,15 @@ export class VehiclePhysics {
         this.vwz *= keep;
       }
     }
+    // Schleifen an der Leitplanke bremst, darf aber nicht festkleben: vorher
+    // blieben nach einer Sekunde Kontakt nur 19 % des Tempos uebrig.
     if (this.speed > 2) {
-      const k = 1 - Math.min(0.45, 1.6 * dt);
+      const k = 1 - Math.min(0.2, 0.9 * dt);
       this.vwx *= k;
       this.vwz *= k;
     }
-    this.r *= 0.6;
-    this.psi *= 0.86;
+    this.r *= 0.75;
+    this.psi *= 0.9;
   }
 }
 

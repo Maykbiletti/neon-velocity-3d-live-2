@@ -7,6 +7,12 @@
 //
 // Vorzeichen: h (Heading) positiv = Linkskurve, kappa positiv = Linkskurve.
 // Lateraler Versatz: 0 = Mittellinie, positiv = nach rechts (Fahrtrichtung).
+//
+// Radien: Die Fahrzeuge fahren 230 bis 300 km/h. Bei 250 km/h (69 m/s) braucht
+// eine Kurve mit 450 m Radius rund 10,7 m/s² Querbeschleunigung – das ist mit
+// Abtrieb fahrbar. Die frueheren Radien von 125 bis 170 m verlangten dagegen
+// 3 bis 4 g und waren damit physikalisch nicht fahrbar: der Wagen lief in
+// jeder Kurve nach aussen an die Wand.
 
 export const ROAD_HALF = 13.2;        // halbe Gesamtbreite inkl. Gegenverkehr
 export const DRIVE_MIN = 0.95;        // innen (Mittelleitplanke)
@@ -51,7 +57,7 @@ function pushRow(kappa, slope, flags, district) {
 // Ein Segment mit Kruemmung `targetKappa` fuer `len` Meter anhaengen.
 // Die Kruemmung wird am Anfang und am Ende ueber je RAMP_LEN Meter weich
 // ein- und ausgefahren (Klothoiden-artig), damit kein Knick entsteht.
-const RAMP_LEN = 48;
+const RAMP_LEN = 64;
 
 function appendSegment(len, targetKappa) {
   const steps = Math.max(1, Math.round(len / TABLE_STEP));
@@ -121,9 +127,9 @@ function generateNextSection() {
   const i = st.straightIdx++;
   const r = rng();
 
-  // Laenge der Geraden
-  let straightLen = 110 + rng() * 200;
-  if (i === 0) straightLen = 240;
+  // Laenge der Geraden (Luft zwischen den Kurven)
+  let straightLen = 170 + rng() * 240;
+  if (i === 0) straightLen = 460;
 
   // Besonderheit auf dieser Geraden?
   let feature = 0;
@@ -148,34 +154,34 @@ function generateNextSection() {
   const dir = rng() < 0.5 ? 1 : -1;
   if (kind < 0.30) {
     // langer Sweeper (Autobahnbogen)
-    const radius = 300 + rng() * 220;
-    const angle = 0.55 + rng() * 0.55;
+    const radius = 640 + rng() * 380;
+    const angle = 0.40 + rng() * 0.45;
     appendSegment(radius * angle, dir / radius);
   } else if (kind < 0.62) {
     // mittlere Kurve
-    const radius = 170 + rng() * 110;
-    const angle = 0.35 + rng() * 0.5;
+    const radius = 430 + rng() * 200;
+    const angle = 0.26 + rng() * 0.32;
     appendSegment(radius * angle, dir / radius);
   } else if (kind < 0.78) {
     // enge Kurve
-    const radius = 125 + rng() * 45;
-    const angle = 0.3 + rng() * 0.35;
+    const radius = 320 + rng() * 90;
+    const angle = 0.22 + rng() * 0.22;
     appendSegment(radius * angle, dir / radius);
   } else if (kind < 0.92) {
     // Schikane: links-rechts oder rechts-links
-    const radius = 165 + rng() * 50;
-    const angle = 0.22 + rng() * 0.14;
+    const radius = 380 + rng() * 90;
+    const angle = 0.14 + rng() * 0.10;
     appendSegment(radius * angle, dir / radius);
-    appendSegment(40 + rng() * 40, 0);
+    appendSegment(50 + rng() * 40, 0);
     appendSegment(radius * angle, -dir / radius);
   } else {
     // Gerade mit leichter Biegung
-    const radius = 420 + rng() * 260;
-    appendSegment(220 + rng() * 180, dir / radius);
+    const radius = 900 + rng() * 500;
+    appendSegment(260 + rng() * 200, dir / radius);
   }
 
   // Uebergangsgerade
-  appendSegment(60 + rng() * 120, 0);
+  appendSegment(70 + rng() * 110, 0);
 }
 
 export function ensureRoad(s) {
