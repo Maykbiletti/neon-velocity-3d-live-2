@@ -9,7 +9,7 @@
 // Lateraler Versatz: 0 = Mittellinie, positiv = nach rechts (Fahrtrichtung).
 //
 // Radien: Die Fahrzeuge fahren 230 bis 300 km/h. Bei 250 km/h (69 m/s) braucht
-// eine Kurve mit 450 m Radius rund 10,7 m/s² Querbeschleunigung – das ist mit
+// eine Kurve mit 420 m Radius rund 11,4 m/s² Querbeschleunigung – das ist mit
 // Abtrieb fahrbar. Die frueheren Radien von 125 bis 170 m verlangten dagegen
 // 3 bis 4 g und waren damit physikalisch nicht fahrbar: der Wagen lief in
 // jeder Kurve nach aussen an die Wand.
@@ -154,25 +154,25 @@ function generateNextSection() {
   const dir = rng() < 0.5 ? 1 : -1;
   if (kind < 0.30) {
     // langer Sweeper (Autobahnbogen)
-    const radius = 640 + rng() * 380;
+    const radius = 680 + rng() * 380;
     const angle = 0.40 + rng() * 0.45;
     appendSegment(radius * angle, dir / radius);
   } else if (kind < 0.62) {
     // mittlere Kurve
-    const radius = 430 + rng() * 200;
+    const radius = 470 + rng() * 200;
     const angle = 0.26 + rng() * 0.32;
     appendSegment(radius * angle, dir / radius);
   } else if (kind < 0.78) {
     // enge Kurve
-    const radius = 320 + rng() * 90;
+    const radius = 400 + rng() * 90;
     const angle = 0.22 + rng() * 0.22;
     appendSegment(radius * angle, dir / radius);
   } else if (kind < 0.92) {
     // Schikane: links-rechts oder rechts-links
-    const radius = 380 + rng() * 90;
+    const radius = 450 + rng() * 90;
     const angle = 0.14 + rng() * 0.10;
     appendSegment(radius * angle, dir / radius);
-    appendSegment(50 + rng() * 40, 0);
+    appendSegment(55 + rng() * 40, 0);
     appendSegment(radius * angle, -dir / radius);
   } else {
     // Gerade mit leichter Biegung

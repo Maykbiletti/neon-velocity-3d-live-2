@@ -17,11 +17,10 @@ import { sampleRoad, DRIVE_MIN, DRIVE_MAX } from './road.js';
 
 const G = 9.81;
 const RHO = 1.225;
-const STEER_SMOOTH = 10;   // 1/s: Lenkeingabe erreicht den Vollausschlag in 0,1 s
+const STEER_SMOOTH = 6;    // 1/s: Lenkeingabe braucht rund 0,17 s bis zum Vollausschlag
 const GRIP_USE = 0.72;     // Anteil der Nennhaftung, den voller Einschlag anfordert
 
 // atanh(GRIP_USE)/B: Schlupfwinkel, bei dem der Reifen diesen Anteil uebertraegt.
-
 function slipFor(use, tireB) {
   return Math.atanh(use) / tireB;
 }
@@ -113,8 +112,8 @@ export class VehiclePhysics {
     const vDen = Math.max(absV, 0.8);
 
     // ---------- Eingaben ----------
-    // Tastatur liefert 0 oder 1. Deshalb baut sich die Lenkeingabe ueber rund
-    // 0,1 s auf und ab, statt zu springen.
+    // Tastatur liefert 0 oder 1. Damit der Wagen bei Tempo nicht springt,
+    // baut sich die Lenkeingabe ueber rund 0,17 s auf und wieder ab.
     const steerCmd = (input.left ? 1 : 0) - (input.right ? 1 : 0);
     const smoothStep = STEER_SMOOTH * dt;
     this.steerInput += Math.max(-smoothStep, Math.min(smoothStep, steerCmd - this.steerInput));
