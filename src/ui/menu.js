@@ -7,7 +7,7 @@ import { loadSettings, saveSettings, loadScores, loadHighscore } from '../gameSe
 export class Menu {
   constructor({ settings, onModel, onPaint, onMode, onWeather, onDifficulty, onQuality, onTilt, onStart }) {
     this.settings = settings;
-    this.difficulty = 1;
+    this.difficulty = settings.difficulty || 1;
     this.callbacks = { onModel, onPaint, onMode, onWeather, onDifficulty, onQuality, onTilt, onStart };
     this.el = {
       name: document.getElementById('car-name'),
@@ -49,9 +49,10 @@ export class Menu {
       this.callbacks.onWeather(btn.dataset.weather);
     }));
     q('.diff-btn').forEach((btn) => btn.addEventListener('click', () => {
-      this.difficulty = parseInt(btn.dataset.diff, 10);
-      q('.diff-btn').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
+      this.difficulty = parseInt(btn.dataset.diff, 10) || 1;
+      this.settings.difficulty = this.difficulty;
+      saveSettings(this.settings);
+      this.refresh();
       this.callbacks.onDifficulty(this.difficulty);
     }));
     q('.quality-btn').forEach((btn) => btn.addEventListener('click', () => {
@@ -76,6 +77,7 @@ export class Menu {
     document.querySelectorAll('.paint-btn').forEach((b) => b.classList.toggle('active', b.dataset.paint === s.paint));
     document.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === s.mode));
     document.querySelectorAll('.weather-btn').forEach((b) => b.classList.toggle('active', b.dataset.weather === s.weather));
+    document.querySelectorAll('.diff-btn').forEach((b) => b.classList.toggle('active', String(b.dataset.diff) === String(s.difficulty || 1)));
     document.querySelectorAll('.quality-btn').forEach((b) => b.classList.toggle('active', String(b.dataset.quality) === String(s.quality)));
     document.querySelectorAll('.tilt-btn').forEach((b) => b.classList.toggle('active', String(s.tilt) === b.dataset.tilt));
     const spec = VEHICLES[s.model] || VEHICLES.phantom;
@@ -108,7 +110,7 @@ export class Menu {
         const li = document.createElement('li');
         if (i === 0) li.className = 'top1';
         const label = document.createElement('span');
-        label.textContent = Math.floor(v).toLocaleString('de-DE') + ' m';
+        label.textContent = Math.floor(v).toLocaleString('de-DE') + ' Pkt.';
         li.appendChild(label);
         this.el.scores.appendChild(li);
       });
