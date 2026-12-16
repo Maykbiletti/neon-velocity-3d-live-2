@@ -71,7 +71,8 @@ export class HUD {
       const li = document.createElement('li');
       if (i === 0) li.className = 'top1';
       const label = document.createElement('span');
-      label.textContent = Math.floor(s).toLocaleString('de-DE') + ' m';
+      // Der Wert ist der Punktestand (Distanz x Kombo), keine Meter.
+      label.textContent = Math.floor(s).toLocaleString('de-DE') + ' Pkt.';
       li.appendChild(label);
       list.appendChild(li);
     });
