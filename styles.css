@@ -11,6 +11,9 @@
   --font-display: 'Orbitron', 'Segoe UI', system-ui, sans-serif;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-top: env(safe-area-inset-top, 0px);
+  /* Wird in .hud-top fuer den Abstand zu Pause-/Ton-Knopf gebraucht;
+     ohne Definition fiel der Wert auf 0px zurueck. */
+  --safe-right: env(safe-area-inset-right, 0px);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
