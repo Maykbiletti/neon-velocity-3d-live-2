@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS = {
   mode: 'night',        // 'cycle' | 'day' | 'night'
   weather: 'rain',      // 'sun' | 'rain' | 'fog'
   quality: 'auto',      // 'auto' | '0'..'3'
+  difficulty: 1,        // 1 = leicht, 2 = mittel, 3 = extrem
   tilt: 0
 };
 
@@ -54,7 +55,7 @@ export function loadSettings() {
       mode: ['cycle', 'day', 'night'].includes(s.mode) ? s.mode : DEFAULT_SETTINGS.mode,
       weather: ['sun', 'rain', 'fog'].includes(s.weather) ? s.weather : DEFAULT_SETTINGS.weather,
       quality: s.quality === 'auto' || ['0', '1', '2', '3'].includes(String(s.quality)) ? String(s.quality) : 'auto',
-
+      difficulty: [1, 2, 3].includes(s.difficulty) ? s.difficulty : DEFAULT_SETTINGS.difficulty,
       tilt: s.tilt ? 1 : 0
     };
   } catch (e) {
