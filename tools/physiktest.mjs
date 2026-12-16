@@ -158,7 +158,14 @@ for (const m of VEHICLE_ORDER) {
 
 console.log('\n=== Strecke ===');
 ensureRoad(12000);
-check('Gegenverkehr-Abschnitte vorhanden', hasOncoming(3632) || hasOncoming(3520) || hasOncoming(4000), 'Laenge ' + generatedLength() + ' m');
+// Abschnitt mit Gegenverkehr suchen statt feste Streckenmeter pruefen: die
+// Strecke wird prozedural erzeugt, mit geaenderten Kurvenradien verschieben
+// sich die Abschnitte.
+let oncomingAt = -1;
+for (let s = 0; s < 11000; s += 20) {
+  if (hasOncoming(s)) { oncomingAt = s; break; }
+}
+check('Gegenverkehr-Abschnitte vorhanden', oncomingAt >= 0, 'erste Stelle ' + oncomingAt + ' m, Laenge ' + generatedLength() + ' m');
 
 console.log('\n' + (failures === 0 ? 'ALLE PRUEFUNGEN BESTANDEN' : failures + ' PRUEFUNG(EN) FEHLGESCHLAGEN'));
 process.exit(failures === 0 ? 0 : 1);
