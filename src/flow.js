@@ -197,15 +197,17 @@ export class GameFlow {
     this.time = 0;
     this.shield = false;
     this.magnetTimer = 0;
-    // Nach einem Neustart darf kein Rest der alten Bildzeit nachlaufen:
+    // Nach einem Neustart darf keine Restzeit der alten Bilder nachlaufen:
     // vorher schluckte der Akkumulator beim Neustart bis zu eine Sekunde.
     this.accumulator = 0;
     this.isDay = this.dayMode === 'day' ? true : this.dayMode === 'night' ? false : false;
     this.wet = WEATHER_WET[this.settings.weather] !== undefined ? WEATHER_WET[this.settings.weather] : 0.5;
     this.car.reset(40, 6.1);
     this.car.setShield(false);
-    // Schwierigkeitsstufe wirkt ab dem ersten Bild des Rennens
-    this.traffic.setDifficulty(this.difficulty);
+    // Schwierigkeit wirkt ab dem ersten Bild: Verkehrsdichte 11 / 14 / 17
+    // Fahrzeuge (leicht / mittel / extrem).
+    const d = Math.max(1, Math.min(3, Math.round(Number(this.difficulty) || 2)));
+    this.traffic.targetCount = 11 + (d - 1) * 3;
     this.traffic.reset(this.car.s);
     this.obstacles.reset(this.car.s);
     this.hud.badge('shield', false);
@@ -334,8 +336,11 @@ export class GameFlow {
     const grip = 1 - (this.wet > 0.5 ? 0.12 : 0);
     this.traffic.update(delta, car.s, car.lat, car.speed, grip);
 
-    // Hindernisse
-    const obs = this.obstacles.update(delta, car, zone, this.difficulty, this.isDay ? 1 : 0);
+    // Hindernisse: Die Schwierigkeitsstufe verschiebt die effektive Zone um
+    // eine Stufe – leicht: Hindernisse wie eine Zone frueher (weiterer
+    // Abstand, spaeter Pendel und Laser-Gates), extrem: wie eine Zone spaeter.
+    const diffZone = Math.max(1, Math.min(3, zone + (this.difficulty - 2)));
+    const obs = this.obstacles.update(delta, car, diffZone, this.difficulty, this.isDay ? 1 : 0);
     if (obs.nearMisses > 0) {
       this.combo += obs.nearMisses;
       this.hud.fx('NEAR MISS +' + obs.nearMisses, 'combo');
