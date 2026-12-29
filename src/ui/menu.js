@@ -1,15 +1,16 @@
 // Startmenue: Fahrzeugwahl mit Leistungsdaten, Lackierung, Tageszeit, Wetter,
-// Schwierigkeit, Grafikqualitaet, Neigungssteuerung, Musik und Bestenliste.
-// Bestenliste und Highscore gelten je Schwierigkeitsgrad.
+// Schwierigkeit, Grafikqualitaet, Neigungssteuerung, Musik, Endlos-Modus und
+// Bestenliste. Bestenliste und Highscore gelten je Schwierigkeitsgrad.
 
 import { VEHICLE_ORDER, VEHICLES, PAINTS, vehicleSpecLines } from '../engine/vehicleSpecs.js';
 import { loadSettings, saveSettings, loadScores, loadHighscore } from '../gameSettings.js';
 
 export class Menu {
-  constructor({ settings, onModel, onPaint, onMode, onWeather, onDifficulty, onQuality, onTilt, onMusic, onMusicVolume, onStart }) {
+  constructor({ settings, onModel, onPaint, onMode, onWeather, onDifficulty, onEndless, onQuality, onTilt, onMusic, onMusicVolume, onStart }) {
     this.settings = settings;
     this.difficulty = settings.difficulty || 1;
-    this.callbacks = { onModel, onPaint, onMode, onWeather, onDifficulty, onQuality, onTilt, onMusic, onMusicVolume, onStart };
+    this.endless = !!settings.endless;
+    this.callbacks = { onModel, onPaint, onMode, onWeather, onDifficulty, onEndless, onQuality, onTilt, onMusic, onMusicVolume, onStart };
     this.el = {
       name: document.getElementById('car-name'),
       desc: document.getElementById('car-desc'),
@@ -59,6 +60,15 @@ export class Menu {
       this.refreshScores();
       this.callbacks.onDifficulty(this.difficulty);
     }));
+    q('.endless-btn').forEach((btn) => btn.addEventListener('click', () => {
+      this.endless = parseInt(btn.dataset.endless, 10) ? true : false;
+      this.settings.endless = this.endless ? 1 : 0;
+      saveSettings(this.settings);
+      this.refresh();
+      // Andere Bestenliste (Endlos / normal)
+      this.refreshScores();
+      this.callbacks.onEndless(this.endless);
+    }));
     q('.quality-btn').forEach((btn) => btn.addEventListener('click', () => {
       this.settings.quality = btn.dataset.quality;
       saveSettings(this.settings);
@@ -102,6 +112,7 @@ export class Menu {
     mark('.mode-btn', (b) => b.dataset.mode === s.mode);
     mark('.weather-btn', (b) => b.dataset.weather === s.weather);
     mark('.diff-btn', (b) => String(b.dataset.diff) === String(s.difficulty || 1));
+    mark('.endless-btn', (b) => String(s.endless ? 1 : 0) === b.dataset.endless);
     mark('.quality-btn', (b) => String(b.dataset.quality) === String(s.quality));
     mark('.tilt-btn', (b) => String(s.tilt) === b.dataset.tilt);
     mark('.music-btn', (b) => String(s.music === 0 ? 0 : 1) === b.dataset.music);
@@ -125,10 +136,11 @@ export class Menu {
     }
   }
 
-  // Bestenliste und Highscore der gewaehlten Schwierigkeitsstufe anzeigen
+  // Bestenliste und Highscore der gewaehlten Schwierigkeitsstufe (und des
+  // gewaehlten Modus) anzeigen.
   refreshScores() {
     if (!this.el.scores) return;
-    const scores = loadScores(this.difficulty);
+    const scores = loadScores(this.difficulty, this.endless);
     this.el.scores.innerHTML = '';
     if (scores.length === 0) {
       const li = document.createElement('li');
@@ -146,7 +158,7 @@ export class Menu {
       });
     }
     if (this.el.highscore) {
-      this.el.highscore.textContent = Math.floor(loadHighscore(this.difficulty)).toLocaleString('de-DE');
+      this.el.highscore.textContent = Math.floor(loadHighscore(this.difficulty, this.endless)).toLocaleString('de-DE');
     }
   }
 }
