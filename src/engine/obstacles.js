@@ -12,6 +12,12 @@ import {
 const SPAN = 520;           // Vorausbereich, in dem Hindernisse erzeugt werden
 const DESPAWN = 60;         // hinter dem Auto entfernt
 
+// Im Endlos-Modus waechst die Zone unbegrenzt. Damit der Abstand zwischen den
+// Hindernissen nie negativ wird (Endlosschleife im Planer), wird die Zone fuer
+// die Abstandsberechnung auf 5 gedeckelt – darueber bleibt die Dichte konstant.
+const SPACING_ZONE_CAP = 5;
+const MIN_SPACING = 22;
+
 export class Obstacles {
   constructor(scene) {
     this.scene = scene;
@@ -145,7 +151,9 @@ export class Obstacles {
       const s = this.spawnAt;
       if (s > carS + 140) {
         const night = dayFactor < 0.5;
-        this.spawnAt += 95 - zone * 14 + rng() * 40;
+        // Zone fuer die Dichte deckeln: nie enger als MIN_SPACING.
+        const z = Math.min(zone, SPACING_ZONE_CAP);
+        this.spawnAt += Math.max(MIN_SPACING, 95 - z * 14) + rng() * 40;
         this.spawnOne(s, zone, difficulty, night);
       } else {
         this.spawnAt += 80;
