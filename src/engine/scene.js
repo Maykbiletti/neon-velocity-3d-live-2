@@ -70,6 +70,8 @@ export class GameScene {
     this.wetTarget = 0.35;
     this.wet = 0.35;
     this.zone = 1;
+    // Drei Farbwelten; im Endlos-Modus waechst die Zone ueber 3 hinaus und
+    // die Palette rotiert (Index immer 1..3).
     this.zoneColors = { 1: 0x00f0ff, 2: 0xff2ec4, 3: 0xffb300 };
     this.fogColor = new THREE.Color(SKY_CONST.NIGHT.fog);
     this.slowTime = 0;
@@ -117,6 +119,12 @@ export class GameScene {
   setDayNight(isDay) { this.dayTarget = isDay ? 1 : 0; }
   setWetness(wet) { this.wetTarget = wet; }
   addShake(amount) { this.chase.addShake(amount); }
+
+  // Zonenfarbe: im Endlos-Modus rotiert die Palette bei jeder Zone weiter,
+  // statt nach Zone 3 auf der letzten Farbe stehen zu bleiben.
+  zoneColor() {
+    return this.zoneColors[((Math.max(1, Math.floor(this.zone)) - 1) % 3) + 1] || 0x00f0ff;
+  }
 
   resize() {
     const w = window.innerWidth;
@@ -185,7 +193,7 @@ export class GameScene {
     const env = df > 0.5 ? this.envDay : this.envNight;
     if (this.scene.environment !== env) this.scene.environment = env;
 
-    const zc = this.zoneColors[this.zone] || 0x00f0ff;
+    const zc = this.zoneColor();
     for (let i = 0; i < this.accentLights.length; i++) {
       const light = this.accentLights[i];
       const ahead = car.s + (i === 0 ? 26 : 92);
