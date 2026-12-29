@@ -1,5 +1,6 @@
 // Lokale Speicherung: Highscore, Bestenliste und alle Menue-Einstellungen.
-// Highscore und Bestenliste laufen getrennt je Schwierigkeitsgrad (1/2/3).
+// Highscore und Bestenliste laufen getrennt je Schwierigkeitsgrad (1/2/3)
+// und getrennt fuer den Endlos-Modus (Suffix -e).
 // Fehlertolerant (privater Modus / gesperrter Speicher).
 
 const HIGHSCORE_KEY = 'neon-velocity-3d-highscore';
@@ -17,7 +18,8 @@ export const DEFAULT_SETTINGS = {
   difficulty: 1,        // 1 = leicht, 2 = mittel, 3 = extrem
   tilt: 0,
   music: 1,             // 1 = Musik an, 0 = aus
-  musicVolume: 0.5      // 0..1
+  musicVolume: 0.5,     // 0..1
+  endless: 0            // 1 = Endlos-Modus, 0 = aus
 };
 
 // Schwierigkeit auf 1..3 begrenzen, damit jede Stufe genau einen Schluessel hat.
@@ -26,40 +28,40 @@ export function normalizeDifficulty(d) {
   return n === 2 || n === 3 ? n : 1;
 }
 
-function keyFor(base, difficulty) {
-  return base + '-d' + normalizeDifficulty(difficulty);
+function keyFor(base, difficulty, endless) {
+  return base + '-d' + normalizeDifficulty(difficulty) + (endless ? '-e' : '');
 }
 
-export function loadHighscore(difficulty = 1) {
-  try { return parseInt(localStorage.getItem(keyFor(HIGHSCORE_KEY, difficulty)) || '0', 10) || 0; }
+export function loadHighscore(difficulty = 1, endless = false) {
+  try { return parseInt(localStorage.getItem(keyFor(HIGHSCORE_KEY, difficulty, endless)) || '0', 10) || 0; }
   catch (e) { return 0; }
 }
 
-export function saveHighscore(v, difficulty = 1) {
+export function saveHighscore(v, difficulty = 1, endless = false) {
   try {
     // Nie einen besseren Wert ueberschreiben, der schon auf dieser Stufe steht.
-    const value = Math.max(Math.floor(v), loadHighscore(difficulty));
-    localStorage.setItem(keyFor(HIGHSCORE_KEY, difficulty), String(value));
+    const value = Math.max(Math.floor(v), loadHighscore(difficulty, endless));
+    localStorage.setItem(keyFor(HIGHSCORE_KEY, difficulty, endless), String(value));
   } catch (e) { /* ignorieren */ }
 }
 
-export function loadScores(difficulty = 1) {
+export function loadScores(difficulty = 1, endless = false) {
   try {
-    const raw = localStorage.getItem(keyFor(SCORES_KEY, difficulty));
+    const raw = localStorage.getItem(keyFor(SCORES_KEY, difficulty, endless));
     const arr = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(arr)) return [];
     return arr.filter((s) => typeof s === 'number' && isFinite(s) && s > 0).slice(0, 5);
   } catch (e) { return []; }
 }
 
-export function addScore(v, difficulty = 1) {
+export function addScore(v, difficulty = 1, endless = false) {
   const value = Math.floor(v);
-  if (value <= 0) return { rank: -1, scores: loadScores(difficulty) };
-  const scores = loadScores(difficulty);
+  if (value <= 0) return { rank: -1, scores: loadScores(difficulty, endless) };
+  const scores = loadScores(difficulty, endless);
   scores.push(value);
   scores.sort((a, b) => b - a);
   const top = scores.slice(0, 5);
-  try { localStorage.setItem(keyFor(SCORES_KEY, difficulty), JSON.stringify(top)); } catch (e) { /* ignorieren */ }
+  try { localStorage.setItem(keyFor(SCORES_KEY, difficulty, endless), JSON.stringify(top)); } catch (e) { /* ignorieren */ }
   return { rank: top.indexOf(value), scores: top };
 }
 
@@ -78,7 +80,8 @@ export function loadSettings() {
       music: s.music === 0 ? 0 : 1,
       musicVolume: typeof s.musicVolume === 'number' && isFinite(s.musicVolume)
         ? Math.max(0, Math.min(1, s.musicVolume))
-        : DEFAULT_SETTINGS.musicVolume
+        : DEFAULT_SETTINGS.musicVolume,
+      endless: s.endless ? 1 : 0
     };
   } catch (e) {
     return { ...DEFAULT_SETTINGS };
