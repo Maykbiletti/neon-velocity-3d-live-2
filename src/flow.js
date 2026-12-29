@@ -17,12 +17,8 @@ import { VEHICLES } from './engine/vehicleSpecs.js';
 
 const WEATHER_WET = { sun: 0.0, rain: 0.85, fog: 0.35 };
 
-// Feste Simulationsschrittweite. Die Physik darf nicht am Bildtakt haengen:
-// bei niedriger Bildrate friert ein gedeckelter Zeitschritt das Spiel in
-// Zeitlupe ein. Deshalb laeuft die Simulation in konstanten Schritten, die
-// Bildrate bestimmt nur die Darstellung.
 const FIXED_STEP = 1 / 60;
-const MAX_CATCHUP = 1.0;      // hoechstens eine Sekunde pro Bild aufholen
+const MAX_CATCHUP = 1.0;
 
 export class GameFlow {
   constructor(scene3d, car, hud) {
@@ -45,7 +41,8 @@ export class GameFlow {
     this.pickups = 0;
     this.maxSpeedKmh = 0;
     this.score = 0;
-    this.highscore = loadHighscore();
+    // Highscore gilt je Schwierigkeitsstufe
+    this.highscore = loadHighscore(this.difficulty);
     this.zone = 1;
     this.time = 0;
     this.dayMode = 'night';
@@ -70,7 +67,11 @@ export class GameFlow {
       onPaint: (id) => this.selectPaint(id),
       onMode: (mode) => { this.dayMode = mode; this.applySettings(); },
       onWeather: (w) => { this.applySettings(); },
-      onDifficulty: (d) => { this.difficulty = d; },
+      onDifficulty: (d) => {
+        this.difficulty = d;
+        // Stufe gewechselt: Vergleichsbasis fuer den Rekord neu laden
+        this.highscore = loadHighscore(d);
+      },
       onQuality: (q) => this.applyQualitySetting(q),
       onTilt: (on) => this.input.setTilt(on),
       onMusic: (on) => this.applyMusic(),
@@ -84,8 +85,6 @@ export class GameFlow {
     this.input.attachPreview(document.querySelector('.garage-preview'));
     this.input.setTilt(!!this.settings.tilt);
 
-    // Browser starten Audio erst nach einer Eingabe: die erste Beruehrung oder
-    // Taste schaltet den Ton frei und startet die Musik, wenn sie aktiv ist.
     const unlockAudio = () => {
       this.audio.init();
       this.applyMusic();
@@ -263,13 +262,14 @@ export class GameFlow {
     this.audio.motorOff();
     this.scene3d.addShake(1.4);
     this.hud.flash('red');
+    // Rekord und Bestenliste zaehlen innerhalb der gespielten Stufe
     const isRecord = this.score > this.highscore;
     if (isRecord) {
       this.highscore = this.score;
-      saveHighscore(this.highscore);
+      saveHighscore(this.highscore, this.difficulty);
       this.hud.setHighscore(this.highscore);
     }
-    const { rank, scores } = addScore(this.score);
+    const { rank, scores } = addScore(this.score, this.difficulty);
     // Laufende Fahrt als neuen Geist sichern, wenn sie die beste ist
     const ghostSaved = this.ghost.submit(this.score, this.settings.model, this.settings.paint);
     this.hud.showGameOver({
