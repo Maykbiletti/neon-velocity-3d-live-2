@@ -1,5 +1,8 @@
 // Spielablauf: Menue, Fahrt, Pause, Game Over und die Hauptschleife.
 // Verbindet Szene, Fahrzeug, Verkehr, Hindernisse, Audio, Eingabe und HUD.
+//
+// Endlos-Modus: Die Zone waechst ueber 3 hinaus unbegrenzt weiter (Dichte und
+// Tempo steigen, Farbwelt rotiert). Eigene Bestenliste je Stufe (Suffix -e).
 
 import * as THREE from 'three';
 import { Car } from './engine/car.js';
@@ -17,8 +20,28 @@ import { VEHICLES } from './engine/vehicleSpecs.js';
 
 const WEATHER_WET = { sun: 0.0, rain: 0.85, fog: 0.35 };
 
+// Feste Simulationsschrittweite. Die Physik darf nicht am Bildtakt haengen:
+// bei niedriger Bildrate friert ein gedeckelter Zeitschritt das Spiel in
+// Zeitlupe ein. Deshalb laeuft die Simulation in konstanten Schritten, die
+// Bildrate bestimmt nur die Darstellung.
 const FIXED_STEP = 1 / 60;
-const MAX_CATCHUP = 1.0;
+const MAX_CATCHUP = 1.0;      // hoechstens eine Sekunde pro Bild aufholen
+
+// Zonenwechsel-Abstaende im normalen Modus
+const ZONE1_END = 1200;
+const ZONE2_END = 3000;
+// Im Endlos-Modus wird die Zone alle 900 m gesteigert.
+const ENDLESS_ZONE_STEP = 900;
+// Verkehrsdichte je Stufe: 11 / 14 / 17; im Endlos-Modus zusaetzlich pro Zone.
+const TRAFFIC_BASE = 11;
+const TRAFFIC_PER_DIFF = 3;
+const TRAFFIC_PER_ZONE = 1;
+
+// Naechste Punktzahl fuer die aktuelle Distanz, an der die Zone wechselt.
+function zoneLimit(distance, endless) {
+  if (!endless) return distance < ZONE1_END ? 1 : distance < ZONE2_END ? 2 : 3;
+  return Math.floor(distance / ENDLESS_ZONE_STEP) + 1;
+}
 
 export class GameFlow {
   constructor(scene3d, car, hud) {
@@ -35,14 +58,16 @@ export class GameFlow {
     this.clock = new THREE.Clock();
 
     this.state = 'menu';
+    // Schwierigkeit kommt aus den gespeicherten Einstellungen, nicht mehr fix 1
     this.difficulty = this.settings.difficulty || 1;
+    this.endless = !!this.settings.endless;
     this.distance = 0;
     this.combo = 0;
     this.pickups = 0;
     this.maxSpeedKmh = 0;
     this.score = 0;
-    // Highscore gilt je Schwierigkeitsstufe
-    this.highscore = loadHighscore(this.difficulty);
+    // Highscore gilt je Schwierigkeitsstufe (und getrennt fuer Endlos)
+    this.highscore = loadHighscore(this.difficulty, this.endless);
     this.zone = 1;
     this.time = 0;
     this.dayMode = 'night';
@@ -55,6 +80,7 @@ export class GameFlow {
   }
 
   init() {
+    // Fahrzeug aus gespeicherter Einstellung aufbauen
     this.car.setModel(this.settings.model, this.settings.paint);
     this.preview = new GaragePreview(document.querySelector('.garage-preview'));
     this.preview.setModel(this.settings.model, this.settings.paint);
@@ -70,7 +96,14 @@ export class GameFlow {
       onDifficulty: (d) => {
         this.difficulty = d;
         // Stufe gewechselt: Vergleichsbasis fuer den Rekord neu laden
-        this.highscore = loadHighscore(d);
+        this.highscore = loadHighscore(d, this.endless);
+      },
+      onEndless: (on) => {
+        this.endless = !!on;
+        this.settings.endless = this.endless ? 1 : 0;
+        saveSettings(this.settings);
+        // Modus gewechselt: andere Bestenliste
+        this.highscore = loadHighscore(this.difficulty, this.endless);
       },
       onQuality: (q) => this.applyQualitySetting(q),
       onTilt: (on) => this.input.setTilt(on),
@@ -85,6 +118,8 @@ export class GameFlow {
     this.input.attachPreview(document.querySelector('.garage-preview'));
     this.input.setTilt(!!this.settings.tilt);
 
+    // Browser starten Audio erst nach einer Eingabe: die erste Beruehrung oder
+    // Taste schaltet den Ton frei und startet die Musik, wenn sie aktiv ist.
     const unlockAudio = () => {
       this.audio.init();
       this.applyMusic();
@@ -161,6 +196,8 @@ export class GameFlow {
     this.applyMusic();
   }
 
+  // Musik an/aus und Lautstaerke aus den Einstellungen anwenden.
+  // Ohne freigeschaltetes Audio (vor der ersten Eingabe) passiert nichts.
   applyMusic() {
     if (!this.audio.ctx) return;
     const s = this.settings;
@@ -180,6 +217,7 @@ export class GameFlow {
   }
 
   computeCycleDay() {
+    // Wechsel alle 60 Sekunden Fahrtzeit (weich ueberblendet)
     const phase = Math.floor(this.time / 60) % 2;
     return phase === 1;
   }
@@ -194,9 +232,12 @@ export class GameFlow {
     this.scene3d.applyQuality();
   }
 
+  // ---------- Spielstart ----------
   startGame() {
     this.audio.init();
     this.applyMusic();
+    // Bestenliste beim Start neu laden (Modus kann sich geaendert haben)
+    this.highscore = loadHighscore(this.difficulty, this.endless);
     this.resetRun();
     this.state = 'playing';
     this.hud.show('playing');
@@ -216,13 +257,17 @@ export class GameFlow {
     this.time = 0;
     this.shield = false;
     this.magnetTimer = 0;
+    // Nach einem Neustart darf keine Restzeit der alten Bilder nachlaufen:
+    // vorher schluckte der Akkumulator beim Neustart bis zu eine Sekunde.
     this.accumulator = 0;
     this.isDay = this.dayMode === 'day' ? true : this.dayMode === 'night' ? false : false;
     this.wet = WEATHER_WET[this.settings.weather] !== undefined ? WEATHER_WET[this.settings.weather] : 0.5;
     this.car.reset(40, 6.1);
     this.car.setShield(false);
+    // Schwierigkeit wirkt ab dem ersten Bild: Verkehrsdichte 11 / 14 / 17
+    // Fahrzeuge (leicht / mittel / extrem).
     const d = Math.max(1, Math.min(3, Math.round(Number(this.difficulty) || 2)));
-    this.traffic.targetCount = 11 + (d - 1) * 3;
+    this.traffic.targetCount = TRAFFIC_BASE + (d - 1) * TRAFFIC_PER_DIFF;
     this.traffic.reset(this.car.s);
     this.obstacles.reset(this.car.s);
     this.hud.badge('shield', false);
@@ -275,14 +320,15 @@ export class GameFlow {
     this.audio.motorOff();
     this.scene3d.addShake(1.4);
     this.hud.flash('red');
-    // Rekord und Bestenliste zaehlen innerhalb der gespielten Stufe
+    // Rekord und Bestenliste zaehlen innerhalb der gespielten Stufe (und des
+    // gewaehlten Modus).
     const isRecord = this.score > this.highscore;
     if (isRecord) {
       this.highscore = this.score;
-      saveHighscore(this.highscore, this.difficulty);
+      saveHighscore(this.highscore, this.difficulty, this.endless);
       this.hud.setHighscore(this.highscore);
     }
-    const { rank, scores } = addScore(this.score, this.difficulty);
+    const { rank, scores } = addScore(this.score, this.difficulty, this.endless);
     // Laufende Fahrt als neuen Geist sichern, wenn sie die beste ist
     const ghostSaved = this.ghost.submit(this.score, this.settings.model, this.settings.paint);
     this.hud.showGameOver({
@@ -292,10 +338,14 @@ export class GameFlow {
     this.hud.show('gameover');
   }
 
+  // ---------- Hauptschleife ----------
   loop = () => {
     requestAnimationFrame(this.loop);
-    const raw = this.clock.getDelta();
+    const raw = this.clock.getDelta();          // echte Bildzeit fuer die Qualitaetsmessung
     const frameDt = Math.min(raw, MAX_CATCHUP);
+    // Optik (Kamera-Feder, Partikel, Nebel) rechnet mit explizitem Euler und
+    // darf deshalb nie einen grossen Zeitschritt bekommen – sonst schiesst die
+    // Feder ueber und das Bild wird schwarz. Nur die Simulation holt auf.
     const visualDt = Math.min(raw, 0.05);
     if (this.state === 'menu') {
       this.updateMenu(visualDt);
@@ -309,6 +359,7 @@ export class GameFlow {
   updateMenu(delta) {
     this.time += delta;
     this.applyDayNow();
+    // Vorschau: Ziehen dreht das Fahrzeug, sonst langsame Drehung
     if (this.input.drag.delta !== 0) {
       this.scene3d.chase.orbit += this.input.drag.delta;
       this.input.drag.delta = 0;
@@ -317,6 +368,7 @@ export class GameFlow {
   }
 
   updatePlay(delta, visualDt) {
+    // Simulation in festen Schritten; die Restzeit bleibt im Akkumulator.
     this.accumulator += delta;
     if (this.accumulator > MAX_CATCHUP) this.accumulator = MAX_CATCHUP;
     let steps = 0;
@@ -324,24 +376,32 @@ export class GameFlow {
       this.accumulator -= FIXED_STEP;
       this.simulate(FIXED_STEP);
       steps++;
-      if (this.state !== 'playing') break;
+      if (this.state !== 'playing') break;      // Game Over bricht ab
       if (steps >= 120) { this.accumulator = 0; break; }
     }
     if (this.state === 'playing') this.present(visualDt === undefined ? delta : visualDt);
   }
 
+  // Ein Simulationsschritt: Physik, Verkehr, Hindernisse, Kollisionen, Punkte.
   simulate(delta) {
     this.time += delta;
     const car = this.car;
 
-    const zone = this.distance < 1200 ? 1 : this.distance < 3000 ? 2 : 3;
+    // Zone aus der Distanz: normal 1..3, Endlos unbegrenzt weiter
+    const zone = zoneLimit(this.distance, this.endless);
     if (zone !== this.zone) {
       this.zone = zone;
       this.scene3d.setZone(zone);
       this.hud.showZone(zone);
       this.audio.zone();
+      // Endlos: mit jeder Zone steigt auch die Verkehrsdichte (gedeckelt).
+      if (this.endless && zone > 1) {
+        const d = Math.max(1, Math.min(3, Math.round(Number(this.difficulty) || 2)));
+        this.traffic.targetCount = Math.min(26, TRAFFIC_BASE + (d - 1) * TRAFFIC_PER_DIFF + zone * TRAFFIC_PER_ZONE);
+      }
     }
 
+    // Tageszeit
     if (this.dayMode === 'cycle') {
       const day = this.computeCycleDay();
       if (day !== this.isDay) {
@@ -351,16 +411,24 @@ export class GameFlow {
       }
     }
 
+    // Eingaben und Physik
     const input = this.input.read();
     car.update(delta, input);
     this.ghost.recordSample(this.time, car.s, car.lat, car.psi);
     if (car.speedKmh > this.maxSpeedKmh) this.maxSpeedKmh = car.speedKmh;
     this.distance = Math.max(this.distance, car.s - 40);
 
+    // Verkehr
     const grip = 1 - (this.wet > 0.5 ? 0.12 : 0);
     this.traffic.update(delta, car.s, car.lat, car.speed, grip);
 
-    const diffZone = Math.max(1, Math.min(3, zone + (this.difficulty - 2)));
+    // Hindernisse: Die Schwierigkeitsstufe verschiebt die effektive Zone um
+    // eine Stufe – leicht: Hindernisse wie eine Zone frueher (weiterer
+    // Abstand, spaeter Pendel und Laser-Gates), extrem: wie eine Zone spaeter.
+    // Im Endlos-Modus bleibt die effektive Zone mindestens 1.
+    const diffZone = this.endless
+      ? Math.max(1, zone + (this.difficulty - 2))
+      : Math.max(1, Math.min(3, zone + (this.difficulty - 2)));
     const obs = this.obstacles.update(delta, car, diffZone, this.difficulty, this.isDay ? 1 : 0);
     if (obs.nearMisses > 0) {
       this.combo += obs.nearMisses;
@@ -369,12 +437,14 @@ export class GameFlow {
       this.scene3d.addShake(0.22);
     }
 
+    // Kollisionen Verkehr
     const hitTraffic = this.traffic.checkCollision(car.s, car.lat, car.cfg.length, car.cfg.width);
     if (hitTraffic) {
       this.gameOver('traffic');
       return;
     }
 
+    // Kollisionen Hindernisse
     const res = this.obstacles.checkCollisions(
       { s: car.s, lat: car.lat, length: car.cfg.length, width: car.cfg.width },
       { shield: this.shield }
@@ -422,6 +492,7 @@ export class GameFlow {
       if (this.magnetTimer === 0) this.hud.badge('magnet', false);
     }
 
+    // Wandkontakt
     if (car.wall) {
       this.combo = Math.floor(this.combo / 2);
       this.hud.flash('red');
@@ -429,10 +500,12 @@ export class GameFlow {
       this.scene3d.addShake(0.5);
     }
 
+    // Score
     const multiplier = 1 + Math.min(this.combo, 12) * 0.25;
     this.score = Math.floor(this.distance * multiplier);
   }
 
+  // Darstellung: Szene, Audio, HUD – einmal pro Bild, unabhaengig vom Sim-Takt.
   present(delta) {
     const car = this.car;
     const multiplier = 1 + Math.min(this.combo, 12) * 0.25;
