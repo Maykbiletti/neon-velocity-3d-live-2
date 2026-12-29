@@ -1,4 +1,5 @@
 // Lokale Speicherung: Highscore, Bestenliste und alle Menue-Einstellungen.
+// Highscore und Bestenliste laufen getrennt je Schwierigkeitsgrad (1/2/3).
 // Fehlertolerant (privater Modus / gesperrter Speicher).
 
 const HIGHSCORE_KEY = 'neon-velocity-3d-highscore';
@@ -19,31 +20,46 @@ export const DEFAULT_SETTINGS = {
   musicVolume: 0.5      // 0..1
 };
 
-export function loadHighscore() {
-  try { return parseInt(localStorage.getItem(HIGHSCORE_KEY) || '0', 10) || 0; } catch (e) { return 0; }
+// Schwierigkeit auf 1..3 begrenzen, damit jede Stufe genau einen Schluessel hat.
+export function normalizeDifficulty(d) {
+  const n = Math.round(Number(d));
+  return n === 2 || n === 3 ? n : 1;
 }
 
-export function saveHighscore(v) {
-  try { localStorage.setItem(HIGHSCORE_KEY, String(Math.floor(v))); } catch (e) { /* ignorieren */ }
+function keyFor(base, difficulty) {
+  return base + '-d' + normalizeDifficulty(difficulty);
 }
 
-export function loadScores() {
+export function loadHighscore(difficulty = 1) {
+  try { return parseInt(localStorage.getItem(keyFor(HIGHSCORE_KEY, difficulty)) || '0', 10) || 0; }
+  catch (e) { return 0; }
+}
+
+export function saveHighscore(v, difficulty = 1) {
   try {
-    const raw = localStorage.getItem(SCORES_KEY);
+    // Nie einen besseren Wert ueberschreiben, der schon auf dieser Stufe steht.
+    const value = Math.max(Math.floor(v), loadHighscore(difficulty));
+    localStorage.setItem(keyFor(HIGHSCORE_KEY, difficulty), String(value));
+  } catch (e) { /* ignorieren */ }
+}
+
+export function loadScores(difficulty = 1) {
+  try {
+    const raw = localStorage.getItem(keyFor(SCORES_KEY, difficulty));
     const arr = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(arr)) return [];
     return arr.filter((s) => typeof s === 'number' && isFinite(s) && s > 0).slice(0, 5);
   } catch (e) { return []; }
 }
 
-export function addScore(v) {
+export function addScore(v, difficulty = 1) {
   const value = Math.floor(v);
-  if (value <= 0) return { rank: -1, scores: loadScores() };
-  const scores = loadScores();
+  if (value <= 0) return { rank: -1, scores: loadScores(difficulty) };
+  const scores = loadScores(difficulty);
   scores.push(value);
   scores.sort((a, b) => b - a);
   const top = scores.slice(0, 5);
-  try { localStorage.setItem(SCORES_KEY, JSON.stringify(top)); } catch (e) { /* ignorieren */ }
+  try { localStorage.setItem(keyFor(SCORES_KEY, difficulty), JSON.stringify(top)); } catch (e) { /* ignorieren */ }
   return { rank: top.indexOf(value), scores: top };
 }
 

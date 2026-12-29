@@ -1,5 +1,6 @@
 // Startmenue: Fahrzeugwahl mit Leistungsdaten, Lackierung, Tageszeit, Wetter,
 // Schwierigkeit, Grafikqualitaet, Neigungssteuerung, Musik und Bestenliste.
+// Bestenliste und Highscore gelten je Schwierigkeitsgrad.
 
 import { VEHICLE_ORDER, VEHICLES, PAINTS, vehicleSpecLines } from '../engine/vehicleSpecs.js';
 import { loadSettings, saveSettings, loadScores, loadHighscore } from '../gameSettings.js';
@@ -54,6 +55,8 @@ export class Menu {
       this.settings.difficulty = this.difficulty;
       saveSettings(this.settings);
       this.refresh();
+      // Die Bestenliste haengt an der Stufe: nach dem Wechsel neu aufbauen.
+      this.refreshScores();
       this.callbacks.onDifficulty(this.difficulty);
     }));
     q('.quality-btn').forEach((btn) => btn.addEventListener('click', () => {
@@ -122,9 +125,10 @@ export class Menu {
     }
   }
 
+  // Bestenliste und Highscore der gewaehlten Schwierigkeitsstufe anzeigen
   refreshScores() {
     if (!this.el.scores) return;
-    const scores = loadScores();
+    const scores = loadScores(this.difficulty);
     this.el.scores.innerHTML = '';
     if (scores.length === 0) {
       const li = document.createElement('li');
@@ -141,6 +145,8 @@ export class Menu {
         this.el.scores.appendChild(li);
       });
     }
-    if (this.el.highscore) this.el.highscore.textContent = Math.floor(loadHighscore()).toLocaleString('de-DE');
+    if (this.el.highscore) {
+      this.el.highscore.textContent = Math.floor(loadHighscore(this.difficulty)).toLocaleString('de-DE');
+    }
   }
 }
