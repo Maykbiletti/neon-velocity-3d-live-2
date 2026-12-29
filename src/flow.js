@@ -6,6 +6,7 @@ import { Car } from './engine/car.js';
 import { Traffic } from './engine/traffic.js';
 import { Obstacles } from './engine/obstacles.js';
 import { AudioEngine } from './engine/audio.js';
+import { Ghost } from './engine/ghost.js';
 import { SpeedLines } from './ui/speedlines.js';
 import { Input } from './ui/input.js';
 import { Menu } from './ui/menu.js';
@@ -32,6 +33,7 @@ export class GameFlow {
     this.traffic = new Traffic(scene3d.scene);
     this.obstacles = new Obstacles(scene3d.scene);
     this.audio = new AudioEngine();
+    this.ghost = new Ghost(scene3d.scene);
     this.speedLines = new SpeedLines(document.getElementById('speedlines'));
     this.input = new Input();
     this.clock = new THREE.Clock();
@@ -227,6 +229,8 @@ export class GameFlow {
     this.hud.badge('shield', false);
     this.hud.badge('magnet', false);
     this.input.clear();
+    // Geist: beste eigene Fahrt abspielen, neuen Lauf aufzeichnen
+    this.ghost.startRun();
   }
 
   pause() {
@@ -246,6 +250,7 @@ export class GameFlow {
     this.state = 'menu';
     this.audio.motorOff();
     this.input.clear();
+    this.ghost.hide();
     this.hud.show('menu');
     this.menu.refresh();
     this.menu.refreshScores();
@@ -265,9 +270,11 @@ export class GameFlow {
       this.hud.setHighscore(this.highscore);
     }
     const { rank, scores } = addScore(this.score);
+    // Laufende Fahrt als neuen Geist sichern, wenn sie die beste ist
+    const ghostSaved = this.ghost.submit(this.score, this.settings.model, this.settings.paint);
     this.hud.showGameOver({
       distance: this.distance, highscore: this.highscore, maxSpeedKmh: this.maxSpeedKmh,
-      pickups: this.pickups, scores, rank, record: isRecord
+      pickups: this.pickups, scores, rank, record: isRecord, ghost: ghostSaved
     });
     this.hud.show('gameover');
   }
@@ -333,6 +340,7 @@ export class GameFlow {
 
     const input = this.input.read();
     car.update(delta, input);
+    this.ghost.recordSample(this.time, car.s, car.lat, car.psi);
     if (car.speedKmh > this.maxSpeedKmh) this.maxSpeedKmh = car.speedKmh;
     this.distance = Math.max(this.distance, car.s - 40);
 
@@ -416,6 +424,7 @@ export class GameFlow {
     const car = this.car;
     const multiplier = 1 + Math.min(this.combo, 12) * 0.25;
     this.scene3d.update(delta, car);
+    this.ghost.update(this.time);
     this.audio.updateMotor(Math.min(1.4, car.speed / car.maxSpeed), car.boosting);
     const intensity = Math.min(1, Math.pow(car.speed / car.maxSpeed, 2) * 0.55 + (car.boosting ? 0.4 : 0));
     this.speedLines.update(delta, intensity);
