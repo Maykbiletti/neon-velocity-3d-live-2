@@ -37,10 +37,49 @@ export class HUD {
       btnTilt: $('btn-tilt'),
       btnView: $('btn-view')
     };
+    this.buildPauseStats();
     this.isTouch = window.matchMedia('(pointer: coarse)').matches;
     this.frame = 0;
     this.lastFpsTime = performance.now();
     this.fpsValue = 60;
+  }
+
+  // Statistikblock im Pausen-Panel aufbauen. Bewusst im Code statt im HTML,
+  // damit beide Spielstaende dieselbe Anzeige haben, auch wenn sich das
+  // uebrige Markup unterscheidet. Optik kommt aus .stats (wie Game Over).
+  buildPauseStats() {
+    const panel = this.el.pause ? this.el.pause.querySelector('.panel') : null;
+    if (!panel || panel.querySelector('#pause-stats')) return;
+    const box = document.createElement('div');
+    box.id = 'pause-stats';
+    box.className = 'stats';
+    const row = (label, id, unit) => {
+      const div = document.createElement('div');
+      div.appendChild(document.createTextNode(label + ' '));
+      const span = document.createElement('span');
+      span.id = id;
+      span.textContent = '0';
+      div.appendChild(span);
+      if (unit) div.appendChild(document.createTextNode(' ' + unit));
+      box.appendChild(div);
+    };
+    row('Distanz', 'pause-distance', 'm');
+    row('Punkte', 'pause-score', '');
+    row('Zone', 'pause-zone', '');
+    row('Max. Tempo', 'pause-maxspeed', 'km/h');
+    panel.insertBefore(box, panel.querySelector('button'));
+    this.el.pauseDistance = document.getElementById('pause-distance');
+    this.el.pauseScore = document.getElementById('pause-score');
+    this.el.pauseZone = document.getElementById('pause-zone');
+    this.el.pauseMaxspeed = document.getElementById('pause-maxspeed');
+  }
+
+  showPauseStats(stats) {
+    const n = (v) => Math.floor(Number(v) || 0).toLocaleString('de-DE');
+    if (this.el.pauseDistance) this.el.pauseDistance.textContent = n(stats.distance);
+    if (this.el.pauseScore) this.el.pauseScore.textContent = n(stats.score);
+    if (this.el.pauseZone) this.el.pauseZone.textContent = String(stats.zone || 1);
+    if (this.el.pauseMaxspeed) this.el.pauseMaxspeed.textContent = String(Math.round(Number(stats.maxSpeedKmh) || 0));
   }
 
   show(state) {
