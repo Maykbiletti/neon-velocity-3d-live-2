@@ -14,7 +14,9 @@ export const DEFAULT_SETTINGS = {
   weather: 'rain',      // 'sun' | 'rain' | 'fog'
   quality: 'auto',      // 'auto' | '0'..'3'
   difficulty: 1,        // 1 = leicht, 2 = mittel, 3 = extrem
-  tilt: 0
+  tilt: 0,
+  music: 1,             // 1 = Musik an, 0 = aus
+  musicVolume: 0.5      // 0..1
 };
 
 export function loadHighscore() {
@@ -56,7 +58,11 @@ export function loadSettings() {
       weather: ['sun', 'rain', 'fog'].includes(s.weather) ? s.weather : DEFAULT_SETTINGS.weather,
       quality: s.quality === 'auto' || ['0', '1', '2', '3'].includes(String(s.quality)) ? String(s.quality) : 'auto',
       difficulty: [1, 2, 3].includes(s.difficulty) ? s.difficulty : DEFAULT_SETTINGS.difficulty,
-      tilt: s.tilt ? 1 : 0
+      tilt: s.tilt ? 1 : 0,
+      music: s.music === 0 ? 0 : 1,
+      musicVolume: typeof s.musicVolume === 'number' && isFinite(s.musicVolume)
+        ? Math.max(0, Math.min(1, s.musicVolume))
+        : DEFAULT_SETTINGS.musicVolume
     };
   } catch (e) {
     return { ...DEFAULT_SETTINGS };

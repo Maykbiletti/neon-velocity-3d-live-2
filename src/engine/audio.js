@@ -6,6 +6,10 @@ export class AudioEngine {
     this.motor = null;
     this.boost = null;
     this.noiseBuffer = null;
+    this.musicGain = null;
+    this.musicFilter = null;
+    this.musicVolume = 0.5;
+    this.music = { playing: false, timer: null, step: 0, nextTime: 0 };
   }
 
   init() {
@@ -243,6 +247,128 @@ export class AudioEngine {
     g.connect(this.master);
     src.start(t);
     src.stop(t + 0.4);
+  }
+
+  // ---------- Musik ----------
+
+  initMusic() {
+    if (this.musicGain) return;
+    this.musicGain = this.ctx.createGain();
+    this.musicGain.gain.value = this.musicVolume;
+    this.musicGain.connect(this.master);
+    this.musicFilter = this.ctx.createBiquadFilter();
+    this.musicFilter.type = 'lowpass';
+    this.musicFilter.frequency.value = 5200;
+    this.musicFilter.Q.value = 0.7;
+    this.musicFilter.connect(this.musicGain);
+  }
+
+  setMusicVolume(v) {
+    this.musicVolume = Math.max(0, Math.min(1, Number(v) || 0));
+    if (this.ctx && this.musicGain) {
+      this.musicGain.gain.setTargetAtTime(this.musicVolume, this.ctx.currentTime, 0.05);
+    }
+  }
+
+  startMusic() {
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    this.initMusic();
+    if (this.music.playing) return;
+    this.music.playing = true;
+    this.music.nextTime = this.ctx.currentTime + 0.08;
+    this.music.timer = setInterval(() => this.scheduleMusic(), 30);
+    this.scheduleMusic();
+  }
+
+  stopMusic() {
+    this.music.playing = false;
+    if (this.music.timer) {
+      clearInterval(this.music.timer);
+      this.music.timer = null;
+    }
+  }
+
+  scheduleMusic() {
+    if (!this.ctx || !this.music.playing) return;
+    const horizon = this.ctx.currentTime + 0.25;
+    let guard = 0;
+    while (this.music.nextTime < horizon && guard++ < 32) {
+      this.playStep(this.music.step, this.music.nextTime);
+      this.music.step = (this.music.step + 1) % (16 * 4);
+      this.music.nextTime += 60 / 124 / 4;
+    }
+  }
+
+  playStep(step, t) {
+    const bar = Math.floor(step / 16);
+    const prog = [[33, [57, 60, 64]], [29, [53, 57, 60]], [36, [60, 64, 67]], [31, [55, 59, 62]]][bar % 4];
+    const s = step % 16;
+    if (s % 4 === 0) this.kick(t);
+    if (s % 4 === 2) this.hat(t);
+    if (s % 2 === 0) this.bassNote(prog[0], t, (60 / 124 / 4) * 1.8);
+    const arpIndex = [0, 1, 2, 1, 0, 2, 1, 2][s % 8];
+    this.arpNote(prog[1][arpIndex], t, (60 / 124 / 4) * 0.9);
+  }
+
+  kick(t) {
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(140, t);
+    osc.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+    g.gain.setValueAtTime(0.5, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    osc.connect(g).connect(this.musicFilter);
+    osc.start(t);
+    osc.stop(t + 0.24);
+  }
+
+  hat(t) {
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'highpass';
+    f.frequency.value = 6500;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.05, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    src.connect(f).connect(g).connect(this.musicFilter);
+    src.start(t);
+    src.stop(t + 0.06);
+  }
+
+  bassNote(midi, t, dur) {
+    const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = hz(midi);
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.Q.value = 3;
+    filt.frequency.setValueAtTime(700, t);
+    filt.frequency.exponentialRampToValueAtTime(220, t + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.16, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(filt).connect(g).connect(this.musicFilter);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+
+  arpNote(midi, t, dur) {
+    const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    const osc = this.ctx.createOscillator();
+    osc.type = 'square';
+    osc.frequency.value = hz(midi + 12);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.045, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(g).connect(this.musicFilter);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
   }
 
   toggleMute() {

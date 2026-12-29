@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="music.css">
   <script type="importmap">
   {
     "imports": {
@@ -149,6 +150,18 @@
         <div class="select-row" role="group" aria-label="Neigungssteuerung">
           <button class="btn tilt-btn" type="button" data-tilt="0">Aus</button>
           <button class="btn tilt-btn" type="button" data-tilt="1">An</button>
+        </div>
+      </div>
+
+      <div class="menu-section">
+        <h3>MUSIK</h3>
+        <div class="select-row music-row" role="group" aria-label="Musik">
+          <button class="btn music-btn active" type="button" data-music="1">An</button>
+          <button class="btn music-btn" type="button" data-music="0">Aus</button>
+          <label class="volume-wrap" for="music-volume">
+            <span class="volume-label">Lautstärke</span>
+            <input id="music-volume" class="volume-slider" type="range" min="0" max="100" step="5" value="50" aria-label="Musiklautstärke">
+          </label>
         </div>
       </div>
 

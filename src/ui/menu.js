@@ -1,14 +1,14 @@
 // Startmenue: Fahrzeugwahl mit Leistungsdaten, Lackierung, Tageszeit, Wetter,
-// Schwierigkeit, Grafikqualitaet, Neigungssteuerung und Bestenliste.
+// Schwierigkeit, Grafikqualitaet, Neigungssteuerung, Musik und Bestenliste.
 
 import { VEHICLE_ORDER, VEHICLES, PAINTS, vehicleSpecLines } from '../engine/vehicleSpecs.js';
 import { loadSettings, saveSettings, loadScores, loadHighscore } from '../gameSettings.js';
 
 export class Menu {
-  constructor({ settings, onModel, onPaint, onMode, onWeather, onDifficulty, onQuality, onTilt, onStart }) {
+  constructor({ settings, onModel, onPaint, onMode, onWeather, onDifficulty, onQuality, onTilt, onMusic, onMusicVolume, onStart }) {
     this.settings = settings;
     this.difficulty = settings.difficulty || 1;
-    this.callbacks = { onModel, onPaint, onMode, onWeather, onDifficulty, onQuality, onTilt, onStart };
+    this.callbacks = { onModel, onPaint, onMode, onWeather, onDifficulty, onQuality, onTilt, onMusic, onMusicVolume, onStart };
     this.el = {
       name: document.getElementById('car-name'),
       desc: document.getElementById('car-desc'),
@@ -16,7 +16,8 @@ export class Menu {
       preview: document.querySelector('.garage-preview'),
       start: document.getElementById('btn-start'),
       scores: document.getElementById('menu-scores'),
-      highscore: document.getElementById('menu-highscore')
+      highscore: document.getElementById('menu-highscore'),
+      volume: document.getElementById('music-volume')
     };
     this.bind();
     this.refresh();
@@ -67,19 +68,44 @@ export class Menu {
       this.refresh();
       this.callbacks.onTilt(!!this.settings.tilt);
     }));
+    q('.music-btn').forEach((btn) => btn.addEventListener('click', () => {
+      const on = parseInt(btn.dataset.music, 10) ? 1 : 0;
+      this.settings.music = on;
+      saveSettings(this.settings);
+      this.refresh();
+      this.callbacks.onMusic(on);
+    }));
+    if (this.el.volume) {
+      this.el.volume.addEventListener('input', () => {
+        const v = Math.max(0, Math.min(1, (parseInt(this.el.volume.value, 10) || 0) / 100));
+        this.settings.musicVolume = v;
+        saveSettings(this.settings);
+        this.callbacks.onMusicVolume(v);
+      });
+    }
     if (this.el.start) this.el.start.addEventListener('click', () => this.callbacks.onStart(this.difficulty));
   }
 
-  // Markiert aktive Buttons und zeigt Fahrzeugdaten
+  // Markiert die aktive Auswahl sichtbar und fuer Screenreader
   refresh() {
     const s = this.settings;
-    document.querySelectorAll('.car-btn').forEach((b) => b.classList.toggle('active', b.dataset.model === s.model));
-    document.querySelectorAll('.paint-btn').forEach((b) => b.classList.toggle('active', b.dataset.paint === s.paint));
-    document.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === s.mode));
-    document.querySelectorAll('.weather-btn').forEach((b) => b.classList.toggle('active', b.dataset.weather === s.weather));
-    document.querySelectorAll('.diff-btn').forEach((b) => b.classList.toggle('active', String(b.dataset.diff) === String(s.difficulty || 1)));
-    document.querySelectorAll('.quality-btn').forEach((b) => b.classList.toggle('active', String(b.dataset.quality) === String(s.quality)));
-    document.querySelectorAll('.tilt-btn').forEach((b) => b.classList.toggle('active', String(s.tilt) === b.dataset.tilt));
+    const mark = (sel, test) => document.querySelectorAll(sel).forEach((b) => {
+      const on = test(b);
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    mark('.car-btn', (b) => b.dataset.model === s.model);
+    mark('.paint-btn', (b) => b.dataset.paint === s.paint);
+    mark('.mode-btn', (b) => b.dataset.mode === s.mode);
+    mark('.weather-btn', (b) => b.dataset.weather === s.weather);
+    mark('.diff-btn', (b) => String(b.dataset.diff) === String(s.difficulty || 1));
+    mark('.quality-btn', (b) => String(b.dataset.quality) === String(s.quality));
+    mark('.tilt-btn', (b) => String(s.tilt) === b.dataset.tilt);
+    mark('.music-btn', (b) => String(s.music === 0 ? 0 : 1) === b.dataset.music);
+    if (this.el.volume) {
+      const vol = s.musicVolume === undefined ? 0.5 : s.musicVolume;
+      this.el.volume.value = String(Math.round(vol * 100));
+    }
     const spec = VEHICLES[s.model] || VEHICLES.phantom;
     if (this.el.name) this.el.name.textContent = spec.name;
     if (this.el.desc) this.el.desc.textContent = spec.tagline + ' · ' + (PAINTS[s.paint] ? PAINTS[s.paint].name : '');
