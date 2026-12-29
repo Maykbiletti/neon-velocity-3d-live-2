@@ -236,11 +236,24 @@ export class GameFlow {
     if (this.state !== 'playing') return;
     this.state = 'paused';
     this.audio.motorOff();
+    // Gehaltene Tasten loesen: sonst zieht das Auto nach dem Weiter mit
+    // Eingaben weiter, die waehrend der Pause gedrueckt wurden.
+    this.input.clear();
+    // Laufdaten der aktuellen Fahrt im Pausen-Panel zeigen
+    this.hud.showPauseStats({
+      distance: this.distance, score: this.score, zone: this.zone,
+      difficulty: this.difficulty, maxSpeedKmh: this.maxSpeedKmh, pickups: this.pickups
+    });
     this.hud.show('paused');
   }
 
   resume() {
     if (this.state !== 'paused') return;
+    // Die Uhr lief waehrend der Pause weiter. Den aufgelaufenen Zeitsprung
+    // verwerfen, sonst holt die Simulation nach dem Weiter bis zu eine
+    // Sekunde in einem Bild auf und das Auto springt nach vorn.
+    this.clock.getDelta();
+    this.accumulator = 0;
     this.state = 'playing';
     this.hud.show('playing');
   }
