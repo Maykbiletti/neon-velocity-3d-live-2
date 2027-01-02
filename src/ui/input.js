@@ -1,6 +1,10 @@
-// Eingaben: Tastatur, Touch-Knoepfe, Gamepad, Neigungssteuerung (DeviceOrientation)
+// Eingaben: Tastatur, Touch (Wischen + Knoepfe), Gamepad, Neigungssteuerung (DeviceOrientation)
 // und Zeiger-Drag fuer die Fahrzeugvorschau im Menue.
 // Die Eingaben werden als einfache Flags gehalten, die main.js abfragt.
+//
+// Touch-Lenken: Der Daumen wischen horizontal ueber den Spielbereich und das
+// Auto lenkt in die Wischrichtung. Solange ein Finger wisch-lenkt, ueberstimmt
+// das die Lenk-Knoepfe, damit beides nicht gleichzeitig greift.
 
 export class Input {
   constructor() {
@@ -12,6 +16,10 @@ export class Input {
     this.tiltSupported = typeof window.DeviceOrientationEvent !== 'undefined';
     this.drag = { active: false, lastX: 0, delta: 0 };
     this.onAction = null;       // Rueckruf fuer Pause/Enter/Kamera
+
+    // Wisch-Lenken: aktiver Finger, Startposition und Zielrichtung.
+    // dir = -1 links, 0 neutral, +1 rechts.
+    this.swipe = { active: false, id: null, startX: 0, dir: 0, armed: false };
 
     // Gamepad-Zustand
     this.gamepad = null;
@@ -57,15 +65,54 @@ export class Input {
     });
     window.addEventListener('blur', () => {
       for (const k of Object.keys(this.state)) this.state[k] = false;
+      this.swipe.active = false;
+      this.swipe.dir = 0;
     });
   }
 
+  // Touch: Wischen auf dem Spielbereich lenkt, Knoepfe steuern Nitro/Bremse.
+  // Die Lenk-Knoepfe (touch-left/touch-right) bleiben als Fallback fuer Geraete,
+  // die kein sauberes Wischen erlauben; ein aktiver Wisch-Finger hat Vorrang.
   bindTouch() {
+    const canvas = document.getElementById('game-canvas');
+    if (canvas) {
+      const down = (e) => {
+        // Nur ein Finger lenkt gleichzeitig per Wischen.
+        if (this.swipe.active) return;
+        this.swipe.active = true;
+        this.swipe.id = e.pointerId;
+        this.swipe.startX = e.clientX;
+        this.swipe.dir = 0;
+        this.swipe.armed = false;
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* ok */ }
+      };
+      const move = (e) => {
+        if (!this.swipe.active || e.pointerId !== this.swipe.id) return;
+        const dx = e.clientX - this.swipe.startX;
+        // Kleine Auslenkung noetig, sonst reagiert schon ein Wackler.
+        if (!this.swipe.armed && Math.abs(dx) < 18) return;
+        this.swipe.armed = true;
+        this.swipe.dir = dx < 0 ? -1 : 1;
+      };
+      const up = (e) => {
+        if (!this.swipe.active || e.pointerId !== this.swipe.id) return;
+        this.swipe.active = false;
+        this.swipe.dir = 0;
+        try { canvas.releasePointerCapture(e.pointerId); } catch (_) { /* ok */ }
+      };
+      canvas.addEventListener('pointerdown', down);
+      canvas.addEventListener('pointermove', move);
+      canvas.addEventListener('pointerup', up);
+      canvas.addEventListener('pointercancel', up);
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+
+    // Knoepfe: Nitro/Bremse und optionale Lenk-Knoepfe.
     const bind = (id, key) => {
       const btn = document.getElementById(id);
       if (!btn) return;
       const set = (v) => { this.state[key] = v; };
-      btn.addEventListener('pointerdown', (e) => { e.preventDefault(); set(true); btn.classList.add('pressed'); });
+      btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); set(true); btn.classList.add('pressed'); });
       ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => {
         btn.addEventListener(ev, () => { set(false); btn.classList.remove('pressed'); });
       });
@@ -204,13 +251,18 @@ export class Input {
     element.addEventListener('pointercancel', end);
   }
 
-  // Liefert die aktuelle Steuerung (Neigung ersetzt Links/Rechts, falls aktiv)
+  // Liefert die aktuelle Steuerung. Prioritaet: Wischen > Neigung > Knoepfe.
   read() {
     this.pollGamepad();
     const s = this.state;
     let left = s.left;
     let right = s.right;
-    if (this.tiltEnabled && !left && !right) {
+
+    // Wisch-Lenken hat Vorrang vor den Lenk-Knoepfen.
+    if (this.swipe.active && this.swipe.armed) {
+      left = this.swipe.dir < 0;
+      right = this.swipe.dir > 0;
+    } else if (this.tiltEnabled && !left && !right) {
       if (this.tiltValue < -0.12) left = true;
       else if (this.tiltValue > 0.12) right = true;
     }
@@ -225,5 +277,8 @@ export class Input {
 
   clear() {
     for (const k of Object.keys(this.state)) this.state[k] = false;
+    this.swipe.active = false;
+    this.swipe.dir = 0;
+    this.swipe.armed = false;
   }
 }
