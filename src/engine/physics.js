@@ -17,7 +17,9 @@ import { sampleRoad, DRIVE_MIN, DRIVE_MAX } from './road.js';
 
 const G = 9.81;
 const RHO = 1.225;
-const STEER_SMOOTH = 6;    // 1/s: Lenkeingabe braucht rund 0,17 s bis zum Vollausschlag
+const STEER_SMOOTH = 6;         // 1/s: Tastatur/Knoepfe (0 oder 1) bis zum Vollausschlag
+const STEER_ANALOG_GAIN = 26;   // 1/s: analoges Wischen braucht rund 40 ms bis voll
+const STEER_ANALOG_FALL = 12;   // 1/s: Ruecklauf beim Loslassen rund 85 ms
 const GRIP_USE = 0.72;     // Anteil der Nennhaftung, den voller Einschlag anfordert
 
 // atanh(GRIP_USE)/B: Schlupfwinkel, bei dem der Reifen diesen Anteil uebertraegt.
@@ -116,10 +118,15 @@ export class VehiclePhysics {
     // die nur 0 oder 1 liefern. Damit der Wagen bei Tempo nicht springt, baut
     // sich die Lenkeingabe ueber rund 0,17 s auf und wieder ab.
     let steerCmd = (input.left ? 1 : 0) - (input.right ? 1 : 0);
-    if (typeof input.steer === 'number' && isFinite(input.steer)) {
-      steerCmd = Math.max(-1, Math.min(1, input.steer));
-    }
-    const smoothStep = STEER_SMOOTH * dt;
+    const analog = typeof input.steer === 'number' && isFinite(input.steer);
+    if (analog) steerCmd = Math.max(-1, Math.min(1, input.steer));
+    // Analoge Eingaben folgen dem Daumen schnell, laufen beim Loslassen aber
+    // weich zurueck. Vorher lief beides ueber die langsame Tastatur-Rampe und
+    // wurde zusaetzlich in der Eingabe gefiltert – der Wagen reagierte spaet
+    // und schaukelte dann nach.
+    const growing = Math.abs(steerCmd) > Math.abs(this.steerInput);
+    const rate = analog ? (growing ? STEER_ANALOG_GAIN : STEER_ANALOG_FALL) : STEER_SMOOTH;
+    const smoothStep = rate * dt;
     this.steerInput += Math.max(-smoothStep, Math.min(smoothStep, steerCmd - this.steerInput));
     const steerTarget = this.steerInput * this.maxSteerAt(absV);
     const steerRate = spec.steerRate * (1 - Math.min(0.5, absV / 90));

@@ -79,8 +79,8 @@ export class Input {
     const canvas = document.getElementById('game-canvas');
     if (canvas) {
       // Pixel bis zum vollen Einschlag und Totzone gegen Wackler.
-      const RANGE = 95;
-      const DEAD = 8;
+      const RANGE = 90;
+      const DEAD = 6;
       const down = (e) => {
         // Nur ein Finger lenkt gleichzeitig per Wischen.
         if (this.swipe.active) return;
@@ -268,14 +268,14 @@ export class Input {
     const s = this.state;
     let steer = (s.left ? 1 : 0) - (s.right ? 1 : 0);
 
-    // Wischwert weich nachfuehren: eine Daumenbewegung ist nie ganz ruhig,
-    // ohne Glaettung zappelt der Einschlag. Loslassen laeuft gegen 0.
-    this.swipe.value += (this.swipe.target - this.swipe.value) * 0.22;
-    if (Math.abs(this.swipe.value) < 0.005) this.swipe.value = 0;
+    // Hier wird nicht mehr geglaettet: Die Glaettung sass doppelt (hier und
+    // in der Fahrzeugrampe) und kostete zusammen rund eine Viertelsekunde.
+    // Der Wischwert geht direkt an die Physik, die selbst zeitbasiert rampt.
+    this.swipe.value = this.swipe.target;
 
     // Wisch-Lenken hat Vorrang vor Knoepfen und Neigung.
-    if (this.swipe.active || this.swipe.value !== 0) {
-      steer = this.swipe.value;
+    if (this.swipe.active || this.swipe.target !== 0) {
+      steer = this.swipe.target;
     } else if (steer === 0 && this.tiltEnabled) {
       // Neigung: tiltValue positiv = rechts
       if (Math.abs(this.tiltValue) > 0.06) {
