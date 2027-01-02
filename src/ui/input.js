@@ -2,9 +2,10 @@
 // und Zeiger-Drag fuer die Fahrzeugvorschau im Menue.
 // Die Eingaben werden als einfache Flags gehalten, die main.js abfragt.
 //
-// Touch-Lenken: Der Daumen wischen horizontal ueber den Spielbereich und das
-// Auto lenkt in die Wischrichtung. Solange ein Finger wisch-lenkt, ueberstimmt
-// das die Lenk-Knoepfe, damit beides nicht gleichzeitig greift.
+// Touch-Lenken: Der Daumen wischt horizontal ueber den Spielbereich und das
+// Auto lenkt proportional zur Auslenkung (kleine Bewegung = sanft, weiter
+// Bogen = voller Einschlag). Loslassen zentriert die Lenkung. Solange ein
+// Finger wisch-lenkt, ueberstimmt das die Lenk-Knoepfe.
 
 export class Input {
   constructor() {
@@ -17,9 +18,9 @@ export class Input {
     this.drag = { active: false, lastX: 0, delta: 0 };
     this.onAction = null;       // Rueckruf fuer Pause/Enter/Kamera
 
-    // Wisch-Lenken: aktiver Finger, Startposition und Zielrichtung.
-    // dir = -1 links, 0 neutral, +1 rechts.
-    this.swipe = { active: false, id: null, startX: 0, dir: 0, armed: false };
+    // Wisch-Lenken (analog): aktiver Finger, Ankerposition, Zielwert und
+    // geglaetteter Wert. Positiv = links (wie left/right in der Physik).
+    this.swipe = { active: false, id: null, startX: 0, target: 0, value: 0 };
 
     // Gamepad-Zustand
     this.gamepad = null;
@@ -66,7 +67,8 @@ export class Input {
     window.addEventListener('blur', () => {
       for (const k of Object.keys(this.state)) this.state[k] = false;
       this.swipe.active = false;
-      this.swipe.dir = 0;
+      this.swipe.target = 0;
+      this.swipe.value = 0;
     });
   }
 
@@ -76,28 +78,36 @@ export class Input {
   bindTouch() {
     const canvas = document.getElementById('game-canvas');
     if (canvas) {
+      // Pixel bis zum vollen Einschlag und Totzone gegen Wackler.
+      const RANGE = 95;
+      const DEAD = 8;
       const down = (e) => {
         // Nur ein Finger lenkt gleichzeitig per Wischen.
         if (this.swipe.active) return;
         this.swipe.active = true;
         this.swipe.id = e.pointerId;
         this.swipe.startX = e.clientX;
-        this.swipe.dir = 0;
-        this.swipe.armed = false;
+        this.swipe.target = 0;
         try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* ok */ }
       };
       const move = (e) => {
         if (!this.swipe.active || e.pointerId !== this.swipe.id) return;
-        const dx = e.clientX - this.swipe.startX;
-        // Kleine Auslenkung noetig, sonst reagiert schon ein Wackler.
-        if (!this.swipe.armed && Math.abs(dx) < 18) return;
-        this.swipe.armed = true;
-        this.swipe.dir = dx < 0 ? -1 : 1;
+        let dx = e.clientX - this.swipe.startX;
+        // Ueber den Vollausschlag hinaus wandert der Anker mit: wer weiter
+        // zieht und dann zurueckzieht, bekommt sofort wieder Lenkung statt
+        // erst den ganzen Weg zuruecklaufen zu muessen.
+        if (dx > RANGE) { this.swipe.startX = e.clientX - RANGE; dx = RANGE; }
+        else if (dx < -RANGE) { this.swipe.startX = e.clientX + RANGE; dx = -RANGE; }
+        const mag = Math.abs(dx);
+        if (mag <= DEAD) { this.swipe.target = 0; return; }
+        const v = Math.min(1, (mag - DEAD) / (RANGE - DEAD));
+        // Zum Finger hin wischen = in diese Richtung lenken; links ist positiv.
+        this.swipe.target = dx < 0 ? v : -v;
       };
       const up = (e) => {
         if (!this.swipe.active || e.pointerId !== this.swipe.id) return;
         this.swipe.active = false;
-        this.swipe.dir = 0;
+        this.swipe.target = 0;
         try { canvas.releasePointerCapture(e.pointerId); } catch (_) { /* ok */ }
       };
       canvas.addEventListener('pointerdown', down);
@@ -251,23 +261,32 @@ export class Input {
     element.addEventListener('pointercancel', end);
   }
 
-  // Liefert die aktuelle Steuerung. Prioritaet: Wischen > Neigung > Knoepfe.
+  // Liefert die aktuelle Steuerung. Prioritaet: Wischen > Knoepfe/Tastatur >
+  // Neigung. steer ist analog: +1 = voll links, -1 = voll rechts.
   read() {
     this.pollGamepad();
     const s = this.state;
-    let left = s.left;
-    let right = s.right;
+    let steer = (s.left ? 1 : 0) - (s.right ? 1 : 0);
 
-    // Wisch-Lenken hat Vorrang vor den Lenk-Knoepfen.
-    if (this.swipe.active && this.swipe.armed) {
-      left = this.swipe.dir < 0;
-      right = this.swipe.dir > 0;
-    } else if (this.tiltEnabled && !left && !right) {
-      if (this.tiltValue < -0.12) left = true;
-      else if (this.tiltValue > 0.12) right = true;
+    // Wischwert weich nachfuehren: eine Daumenbewegung ist nie ganz ruhig,
+    // ohne Glaettung zappelt der Einschlag. Loslassen laeuft gegen 0.
+    this.swipe.value += (this.swipe.target - this.swipe.value) * 0.22;
+    if (Math.abs(this.swipe.value) < 0.005) this.swipe.value = 0;
+
+    // Wisch-Lenken hat Vorrang vor Knoepfen und Neigung.
+    if (this.swipe.active || this.swipe.value !== 0) {
+      steer = this.swipe.value;
+    } else if (steer === 0 && this.tiltEnabled) {
+      // Neigung: tiltValue positiv = rechts
+      if (Math.abs(this.tiltValue) > 0.06) {
+        steer = -Math.max(-1, Math.min(1, this.tiltValue));
+      }
     }
+
     return {
-      left, right,
+      left: steer > 0.05,
+      right: steer < -0.05,
+      steer: Math.max(-1, Math.min(1, steer)),
       forward: s.forward,
       brake: s.brake,
       boost: s.boost,
@@ -278,7 +297,7 @@ export class Input {
   clear() {
     for (const k of Object.keys(this.state)) this.state[k] = false;
     this.swipe.active = false;
-    this.swipe.dir = 0;
-    this.swipe.armed = false;
+    this.swipe.target = 0;
+    this.swipe.value = 0;
   }
 }

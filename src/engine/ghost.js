@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { buildCarModel } from './carModel.js';
 import { roadToWorld } from './road.js';
+import { loadSettings } from '../gameSettings.js';
 
 const GHOST_KEY = 'neon-velocity-3d-ghost-v1';
 const SAMPLE_DT = 0.05;        // 20 Messpunkte pro Sekunde
@@ -40,7 +41,15 @@ export class Ghost {
   }
 
   // Neuer Lauf: Aufzeichnung beginnen, Geist an den Start stellen.
+  // Der Geist ist im Menue abschaltbar. Ist er aus, wird weder gezeichnet
+  // noch mitgefahren noch ein Bestlauf gespeichert.
   startRun() {
+    this.enabled = !!loadSettings().ghost;
+    if (!this.enabled) {
+      this.rec = null;
+      this.hide();
+      return;
+    }
     this.rec = [];
     this.lastRecT = -1;
     this.cursor = 0;

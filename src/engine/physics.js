@@ -112,9 +112,13 @@ export class VehiclePhysics {
     const vDen = Math.max(absV, 0.8);
 
     // ---------- Eingaben ----------
-    // Tastatur liefert 0 oder 1. Damit der Wagen bei Tempo nicht springt,
-    // baut sich die Lenkeingabe ueber rund 0,17 s auf und wieder ab.
-    const steerCmd = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+    // Analoger Wert (Wischen, Neigung) hat Vorrang vor Tastatur und Knoepfen,
+    // die nur 0 oder 1 liefern. Damit der Wagen bei Tempo nicht springt, baut
+    // sich die Lenkeingabe ueber rund 0,17 s auf und wieder ab.
+    let steerCmd = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+    if (typeof input.steer === 'number' && isFinite(input.steer)) {
+      steerCmd = Math.max(-1, Math.min(1, input.steer));
+    }
     const smoothStep = STEER_SMOOTH * dt;
     this.steerInput += Math.max(-smoothStep, Math.min(smoothStep, steerCmd - this.steerInput));
     const steerTarget = this.steerInput * this.maxSteerAt(absV);

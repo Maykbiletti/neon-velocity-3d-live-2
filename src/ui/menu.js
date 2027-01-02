@@ -81,6 +81,11 @@ export class Menu {
       this.refresh();
       this.callbacks.onTilt(!!this.settings.tilt);
     }));
+    q('.ghost-btn').forEach((btn) => btn.addEventListener('click', () => {
+      this.settings.ghost = parseInt(btn.dataset.ghost, 10) ? 1 : 0;
+      saveSettings(this.settings);
+      this.refresh();
+    }));
     q('.music-btn').forEach((btn) => btn.addEventListener('click', () => {
       const on = parseInt(btn.dataset.music, 10) ? 1 : 0;
       this.settings.music = on;
@@ -116,6 +121,7 @@ export class Menu {
     mark('.quality-btn', (b) => String(b.dataset.quality) === String(s.quality));
     mark('.tilt-btn', (b) => String(s.tilt) === b.dataset.tilt);
     mark('.music-btn', (b) => String(s.music === 0 ? 0 : 1) === b.dataset.music);
+    mark('.ghost-btn', (b) => String(s.ghost ? 1 : 0) === b.dataset.ghost);
     if (this.el.volume) {
       const vol = s.musicVolume === undefined ? 0.5 : s.musicVolume;
       this.el.volume.value = String(Math.round(vol * 100));

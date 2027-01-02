@@ -19,7 +19,8 @@ export const DEFAULT_SETTINGS = {
   tilt: 0,
   music: 1,             // 1 = Musik an, 0 = aus
   musicVolume: 0.5,     // 0..1
-  endless: 0            // 1 = Endlos-Modus, 0 = aus
+  endless: 0,           // 1 = Endlos-Modus, 0 = aus
+  ghost: 0              // 1 = Geist des Bestlaufs faehrt mit, 0 = aus
 };
 
 // Schwierigkeit auf 1..3 begrenzen, damit jede Stufe genau einen Schluessel hat.
@@ -81,7 +82,8 @@ export function loadSettings() {
       musicVolume: typeof s.musicVolume === 'number' && isFinite(s.musicVolume)
         ? Math.max(0, Math.min(1, s.musicVolume))
         : DEFAULT_SETTINGS.musicVolume,
-      endless: s.endless ? 1 : 0
+      endless: s.endless ? 1 : 0,
+      ghost: s.ghost ? 1 : 0
     };
   } catch (e) {
     return { ...DEFAULT_SETTINGS };
